@@ -24,13 +24,19 @@ A resource has a URI. A note's is `memo://notes/{id}`:
 
 Two handlers make the notes resources. [`#[resources]`](../mcp-server/resources#handling-list_resources)
 answers `resources/list`, the listing a host shows the user. Its first
-parameter is the request's parameters, and the services it needs come after:
+parameter is the request's parameters, and the services it needs come after.
+A listing has no way to fail, so a file that cannot be read lists no notes,
+and the reason goes to stderr, where a host keeps a server's log:
 
 ```rust
-#[resources]
+#[resources(blocking)]
 fn list_notes(_params: ListResourcesRequestParams, memory: Dc<Memory>) -> Vec<Resource> {
-    memory
-        .recall("")
+    // A listing cannot fail, so a file that cannot be read lists nothing.
+    let notes = memory.recall("").unwrap_or_else(|err| {
+        eprintln!("memo: cannot read the notes: {err}");
+        Vec::new()
+    });
+    notes
         .into_iter()
         .map(|note| Resource::new(note.uri(), format!("note {}", note.id))
             .with_descr(note.text)
@@ -44,21 +50,23 @@ fn list_notes(_params: ListResourcesRequestParams, memory: Dc<Memory>) -> Vec<Re
 read into the `id` parameter, parsed as a `u64`:
 
 ```rust
-#[resource(uri = "memo://notes/{id}", title = "A saved note", mime = "text/plain")]
+#[resource(blocking, uri = "memo://notes/{id}", title = "A saved note", mime = "text/plain")]
 fn note(memory: Dc<Memory>, uri: Uri, id: u64) -> Result<ResourceContents, Error> {
     let note = memory
-        .get(id)
+        .get(id)?
         .ok_or_else(|| Error::new(ErrorCode::RESOURCE_NOT_FOUND, format!("there is no note {id}")))?;
     Ok(ResourceContents::new(uri).with_text(note.text))
 }
 ```
 
-It needs one more method on `Memory`:
+It needs one more method on `Memory`, which reads under the shared lock like
+`recall`:
 
 ```rust
-    fn get(&self, id: u64) -> Option<Note> {
-        let notes = self.notes.lock().unwrap();
-        notes.iter().find(|note| note.id == id).cloned()
+    fn get(&self, id: u64) -> io::Result<Option<Note>> {
+        let _lock = self.lock(false)?;
+        let store = self.load()?;
+        Ok(store.notes.into_iter().find(|note| note.id == id))
     }
 ```
 
@@ -73,9 +81,9 @@ topic, finds the notes about it, and hands them to the model in the user's
 turn:
 
 ```rust
-#[prompt(descr = "Starts a conversation with the notes saved about a topic.")]
-fn catch_up(memory: Dc<Memory>, topic: String) -> PromptMessage {
-    let notes = memory.recall(&topic);
+#[prompt(blocking, descr = "Starts a conversation with the notes saved about a topic.")]
+fn catch_up(memory: Dc<Memory>, topic: String) -> Result<PromptMessage, Error> {
+    let notes = memory.recall(&topic)?;
     let mut text = if notes.is_empty() {
         format!("Nothing is saved about {topic} yet.\n")
     } else {
@@ -85,9 +93,11 @@ fn catch_up(memory: Dc<Memory>, topic: String) -> PromptMessage {
         text.push_str(&format!("- {} (note {})\n", note.text, note.id));
     }
     text.push_str("\nKeep it in mind for the rest of this conversation.");
-    PromptMessage::user().with(text)
+    Ok(PromptMessage::user().with(text))
 }
 ```
+
+All three handlers read the file, so all three are `blocking`, like the tools.
 
 Where `recall` is the model looking something up, `catch_up` is the user
 saying "start from what you know about this". A host lists it with its
@@ -145,7 +155,7 @@ read     -> The staging database is pg-staging-2
 missing  -> there is no note 7
 test tests::notes_are_resources ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.11s
 ```
 
 The missing note is an `Err` on the client's side, unlike `forget` in the
@@ -163,7 +173,7 @@ Here is what is saved about release, newest first:
 Keep it in mind for the rest of this conversation.
 test tests::catch_up_prompt_lists_the_notes ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.10s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.10s
 ```
 
 ## The whole program
@@ -173,7 +183,12 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; fini
 
 ```rust compile features="server-full" title="src/main.rs"
 use neva::prelude::*;
-use std::{fs, io, path::PathBuf, sync::Mutex};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io,
+    path::PathBuf,
+};
 
 /// One thing worth keeping.
 #[json_schema(serde)]
@@ -202,71 +217,99 @@ struct Recalled {
     notes: Vec<Note>,
 }
 
-/// Every note, kept in a JSON file.
+/// What the file holds: the notes, and the last id handed out.
+#[derive(Default, Serialize, Deserialize)]
+struct Store {
+    last_id: u64,
+    notes: Vec<Note>,
+}
+
+/// The notes, kept in a JSON file that several servers can share.
 struct Memory {
     path: PathBuf,
-    notes: Mutex<Vec<Note>>,
 }
 
 impl Memory {
-    /// Reads the notes saved in `path`, or starts with none if it does not exist.
+    /// Opens the notes in `path`. The file is created with the first note.
     fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let notes = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err),
-        };
-        Ok(Self { path, notes: Mutex::new(notes) })
+        let memory = Self { path: path.into() };
+        // Fail now, not on the first call, on a file that cannot be read.
+        memory.load()?;
+        Ok(memory)
     }
 
-    /// Writes `notes` to a temporary file and renames it over the old one,
+    /// Locks `<name>.lock` next to the file: exclusively to change the notes,
+    /// shared to read them. Every server on the same file takes the same
+    /// lock, so none of them reads a half-written file or writes over a note
+    /// another has just saved. The lock is released when the `File` drops.
+    fn lock(&self, exclusive: bool) -> io::Result<File> {
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("lock"))?;
+        if exclusive {
+            lock.lock()?;
+        } else {
+            lock.lock_shared()?;
+        }
+        Ok(lock)
+    }
+
+    /// Reads the file, or an empty store if it does not exist yet.
+    fn load(&self) -> io::Result<Store> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Store::default()),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Writes `store` to a temporary file and renames it over the old one,
     /// so that a crash halfway leaves the old file whole.
-    fn save(&self, notes: &[Note]) -> io::Result<()> {
+    fn save(&self, store: &Store) -> io::Result<()> {
         let tmp = self.path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(notes)?)?;
+        fs::write(&tmp, serde_json::to_vec_pretty(store)?)?;
         fs::rename(&tmp, &self.path)
     }
 
     fn remember(&self, text: String, tags: Vec<String>) -> io::Result<Note> {
-        let mut notes = self.notes.lock().unwrap();
-        let id = notes.last().map_or(1, |last| last.id + 1);
-        let note = Note { id, text, tags };
-        notes.push(note.clone());
-        if let Err(err) = self.save(&notes) {
-            notes.pop();
-            return Err(err);
-        }
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        store.last_id += 1;
+        let note = Note { id: store.last_id, text, tags };
+        store.notes.push(note.clone());
+        self.save(&store)?;
         Ok(note)
     }
 
-    fn recall(&self, query: &str) -> Vec<Note> {
+    fn recall(&self, query: &str) -> io::Result<Vec<Note>> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let notes = self.notes.lock().unwrap();
-        notes
-            .iter()
+        let _lock = self.lock(false)?;
+        let store = self.load()?;
+        Ok(store
+            .notes
+            .into_iter()
             .rev()
             .filter(|note| words.is_empty() || words.iter().any(|word| note.mentions(word)))
-            .cloned()
-            .collect()
+            .collect())
     }
 
-    fn get(&self, id: u64) -> Option<Note> {
-        let notes = self.notes.lock().unwrap();
-        notes.iter().find(|note| note.id == id).cloned()
+    fn get(&self, id: u64) -> io::Result<Option<Note>> {
+        let _lock = self.lock(false)?;
+        let store = self.load()?;
+        Ok(store.notes.into_iter().find(|note| note.id == id))
     }
 
     /// Removes note `id`, and returns it; `None` if there is no such note.
     fn forget(&self, id: u64) -> io::Result<Option<Note>> {
-        let mut notes = self.notes.lock().unwrap();
-        let Some(at) = notes.iter().position(|note| note.id == id) else {
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        let Some(at) = store.notes.iter().position(|note| note.id == id) else {
             return Ok(None);
         };
-        let note = notes.remove(at);
-        if let Err(err) = self.save(&notes) {
-            notes.insert(at, note);
-            return Err(err);
-        }
+        let note = store.notes.remove(at);
+        self.save(&store)?;
         Ok(Some(note))
     }
 }
@@ -278,10 +321,10 @@ fn remember(memory: Dc<Memory>, text: String, tags: Option<Vec<String>>) -> Resu
     Ok(format!("Remembered as note {}.", note.id))
 }
 
-#[tool(descr = "Finds saved notes that mention any word of the query or carry \
-    it as a tag, newest first. An empty query returns every note.")]
-fn recall(memory: Dc<Memory>, query: String) -> Json<Recalled> {
-    Json(Recalled { notes: memory.recall(&query) })
+#[tool(blocking, descr = "Finds saved notes that mention any word of the query \
+    or carry it as a tag, newest first. An empty query returns every note.")]
+fn recall(memory: Dc<Memory>, query: String) -> Result<Json<Recalled>, Error> {
+    Ok(Json(Recalled { notes: memory.recall(&query)? }))
 }
 
 #[tool(blocking, descr = "Deletes a saved note by its id, for a fact that is \
@@ -293,10 +336,14 @@ fn forget(memory: Dc<Memory>, id: u64) -> Result<String, Error> {
     }
 }
 
-#[resources]
+#[resources(blocking)]
 fn list_notes(_params: ListResourcesRequestParams, memory: Dc<Memory>) -> Vec<Resource> {
-    memory
-        .recall("")
+    // A listing cannot fail, so a file that cannot be read lists nothing.
+    let notes = memory.recall("").unwrap_or_else(|err| {
+        eprintln!("memo: cannot read the notes: {err}");
+        Vec::new()
+    });
+    notes
         .into_iter()
         .map(|note| Resource::new(note.uri(), format!("note {}", note.id))
             .with_descr(note.text)
@@ -304,17 +351,17 @@ fn list_notes(_params: ListResourcesRequestParams, memory: Dc<Memory>) -> Vec<Re
         .collect()
 }
 
-#[resource(uri = "memo://notes/{id}", title = "A saved note", mime = "text/plain")]
+#[resource(blocking, uri = "memo://notes/{id}", title = "A saved note", mime = "text/plain")]
 fn note(memory: Dc<Memory>, uri: Uri, id: u64) -> Result<ResourceContents, Error> {
     let note = memory
-        .get(id)
+        .get(id)?
         .ok_or_else(|| Error::new(ErrorCode::RESOURCE_NOT_FOUND, format!("there is no note {id}")))?;
     Ok(ResourceContents::new(uri).with_text(note.text))
 }
 
-#[prompt(descr = "Starts a conversation with the notes saved about a topic.")]
-fn catch_up(memory: Dc<Memory>, topic: String) -> PromptMessage {
-    let notes = memory.recall(&topic);
+#[prompt(blocking, descr = "Starts a conversation with the notes saved about a topic.")]
+fn catch_up(memory: Dc<Memory>, topic: String) -> Result<PromptMessage, Error> {
+    let notes = memory.recall(&topic)?;
     let mut text = if notes.is_empty() {
         format!("Nothing is saved about {topic} yet.\n")
     } else {
@@ -324,7 +371,7 @@ fn catch_up(memory: Dc<Memory>, topic: String) -> PromptMessage {
         text.push_str(&format!("- {} (note {})\n", note.text, note.id));
     }
     text.push_str("\nKeep it in mind for the rest of this conversation.");
-    PromptMessage::user().with(text)
+    Ok(PromptMessage::user().with(text))
 }
 
 fn app(memory: Memory) -> App {
@@ -407,6 +454,38 @@ mod tests {
         assert!(result.is_error);
 
         client.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn ids_are_never_reused() {
+        let client = TestClient::connect(app(memory("ids"))).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates monthly")]).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates weekly")]).await.unwrap();
+        client.tools().call("forget", [("id", 2)]).await.unwrap();
+
+        let saved = client.tools().call("remember", [("text", "Logs are kept 30 days")]).await.unwrap();
+        println!("remember -> {}", text(&saved));
+        assert_eq!(text(&saved), "Remembered as note 3.");
+
+        client.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn two_servers_share_one_file() {
+        let first = memory("shared");
+        let second = Memory::open(&first.path).unwrap();
+        let a = TestClient::connect(app(first)).await.unwrap();
+        let b = TestClient::connect(app(second)).await.unwrap();
+
+        a.tools().call("remember", [("text", "Staging deploys need a ticket")]).await.unwrap();
+        b.tools().call("remember", [("text", "Production deploys need two reviews")]).await.unwrap();
+
+        let found = a.tools().call("recall", [("query", "deploys")]).await.unwrap();
+        println!("recall   -> {}", text(&found));
+        assert!(text(&found).contains("ticket") && text(&found).contains("reviews"));
+
+        a.shutdown().await.unwrap();
+        b.shutdown().await.unwrap();
     }
 
     #[tokio::test]

@@ -1,15 +1,20 @@
 ---
 sidebar_position: 3
 title: Notes on disk
-description: The notes in a JSON file that a crash cannot corrupt, a forget tool, and errors the model can read.
+description: The notes in a JSON file that a crash cannot corrupt and several servers can share, ids that are never reused, a forget tool, and errors the model can read.
 ---
 
 # Notes on disk
 
 A memory that ends with the process is not much of one. This chapter keeps the
-notes in a JSON file: read when the server starts, written after every change.
-It also adds `forget`, for a note that turned out wrong, and with it the first
-tool that can fail.
+notes in a JSON file that every call reads and every change writes. It also
+adds `forget`, for a note that turned out wrong, and with it the first tool
+that can fail.
+
+The file has to survive more than a restart. A host starts a server for each
+session, so two sessions open at once are two `memo` processes on the same
+file, and a note one of them saves must not be lost when the other saves its
+own.
 
 ## The file
 
@@ -23,100 +28,167 @@ serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 ```
 
-`Memory` gets the path of its file, and loses its `Default`: it is opened from
-a file now.
+The file holds the notes and the last id handed out. A new note gets the id
+after it, so an id is never handed out twice, even once the newest note is
+forgotten: a model that remembers "note 2" from an older conversation cannot
+reach a different fact by it.
 
 ```rust
-/// Every note, kept in a JSON file.
-struct Memory {
-    path: PathBuf,
-    notes: Mutex<Vec<Note>>,
+/// What the file holds: the notes, and the last id handed out.
+#[derive(Default, Serialize, Deserialize)]
+struct Store {
+    last_id: u64,
+    notes: Vec<Note>,
 }
 ```
 
-`open` reads the notes, or starts with none when the file does not exist yet,
-which is the case on the first run. Any other failure, a file that is not
-valid JSON say, is an error: the server should not start and then overwrite
-notes it could not read.
+`Memory` keeps only the path. Nothing of the notes stays in the process
+between calls: every call reads the file, so it sees what another server saved
+a moment ago. `open` reads the file once, so that a file that is not valid JSON
+stops the server at startup rather than failing every call:
 
 ```rust
-    /// Reads the notes saved in `path`, or starts with none if it does not exist.
+/// The notes, kept in a JSON file that several servers can share.
+struct Memory {
+    path: PathBuf,
+}
+```
+
+```rust
+    /// Opens the notes in `path`. The file is created with the first note.
     fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let notes = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err),
-        };
-        Ok(Self { path, notes: Mutex::new(notes) })
+        let memory = Self { path: path.into() };
+        // Fail now, not on the first call, on a file that cannot be read.
+        memory.load()?;
+        Ok(memory)
     }
 ```
 
-`save` writes every note to a temporary file next to the real one, then
-renames it over the real one. A rename within one directory replaces the file
-in one step, so a crash halfway through a write leaves the old file whole
-instead of half a new one:
+## Several servers, one file
+
+Reading the file, adding a note and writing it back must happen as one step:
+if another server saved its note in between, writing back would drop it. A
+`Mutex` cannot ensure that, since it lives in one process. A lock on a file
+can: [`File::lock`](https://doc.rust-lang.org/std/fs/struct.File.html#method.lock)
+takes an exclusive lock that every process on the machine respects, and
+`lock_shared` a lock that readers share with each other but not with a writer.
 
 ```rust
-    /// Writes `notes` to a temporary file and renames it over the old one,
+    /// Locks `<name>.lock` next to the file: exclusively to change the notes,
+    /// shared to read them. Every server on the same file takes the same
+    /// lock, so none of them reads a half-written file or writes over a note
+    /// another has just saved. The lock is released when the `File` drops.
+    fn lock(&self, exclusive: bool) -> io::Result<File> {
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("lock"))?;
+        if exclusive {
+            lock.lock()?;
+        } else {
+            lock.lock_shared()?;
+        }
+        Ok(lock)
+    }
+```
+
+The lock is on a file of its own, `memo.lock` next to `memo.json`, because
+`memo.json` itself is replaced on every save, and a lock on the old file would
+not hold the new one.
+
+`load` reads the store, or starts with an empty one when the file does not
+exist yet, which is the case on the first run. `save` writes it to a temporary
+file next to the real one, then renames it over the real one. A rename within
+one directory replaces the file in one step, so a crash halfway through a
+write leaves the old file whole instead of half a new one:
+
+```rust
+    /// Reads the file, or an empty store if it does not exist yet.
+    fn load(&self) -> io::Result<Store> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Store::default()),
+            Err(err) => Err(err),
+        }
+    }
+```
+
+```rust
+    /// Writes `store` to a temporary file and renames it over the old one,
     /// so that a crash halfway leaves the old file whole.
-    fn save(&self, notes: &[Note]) -> io::Result<()> {
+    fn save(&self, store: &Store) -> io::Result<()> {
         let tmp = self.path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(notes)?)?;
+        fs::write(&tmp, serde_json::to_vec_pretty(store)?)?;
         fs::rename(&tmp, &self.path)
     }
 ```
 
-`remember` saves while it still holds the lock, so two calls cannot write the
-file in the wrong order. If the write fails, the note is taken back out, and
-memory and file stay the same:
+`remember` holds the exclusive lock from reading the store to writing it, so
+no other server can save in between:
 
 ```rust
     fn remember(&self, text: String, tags: Vec<String>) -> io::Result<Note> {
-        let mut notes = self.notes.lock().unwrap();
-        let id = notes.last().map_or(1, |last| last.id + 1);
-        let note = Note { id, text, tags };
-        notes.push(note.clone());
-        if let Err(err) = self.save(&notes) {
-            notes.pop();
-            return Err(err);
-        }
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        store.last_id += 1;
+        let note = Note { id: store.last_id, text, tags };
+        store.notes.push(note.clone());
+        self.save(&store)?;
         Ok(note)
     }
 ```
 
-`forget` does the same in reverse, and returns `None` for an id it does not
+`recall` only reads, so it takes the shared lock, and many recalls run at
+once:
+
+```rust
+    fn recall(&self, query: &str) -> io::Result<Vec<Note>> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let _lock = self.lock(false)?;
+        let store = self.load()?;
+        Ok(store
+            .notes
+            .into_iter()
+            .rev()
+            .filter(|note| words.is_empty() || words.iter().any(|word| note.mentions(word)))
+            .collect())
+    }
+```
+
+`forget` is `remember` in reverse, and returns `None` for an id it does not
 have:
 
 ```rust
     /// Removes note `id`, and returns it; `None` if there is no such note.
     fn forget(&self, id: u64) -> io::Result<Option<Note>> {
-        let mut notes = self.notes.lock().unwrap();
-        let Some(at) = notes.iter().position(|note| note.id == id) else {
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        let Some(at) = store.notes.iter().position(|note| note.id == id) else {
             return Ok(None);
         };
-        let note = notes.remove(at);
-        if let Err(err) = self.save(&notes) {
-            notes.insert(at, note);
-            return Err(err);
-        }
+        let note = store.notes.remove(at);
+        self.save(&store)?;
         Ok(Some(note))
     }
 ```
 
-The file is a plain JSON array, which you can read and edit by hand while the
-server is stopped:
+The file is plain JSON, which you can read and edit by hand while no server is
+running:
 
-```json title="notes.json"
-[
-  {
-    "id": 1,
-    "text": "The user prefers tabs over spaces",
-    "tags": [
-      "style"
-    ]
-  }
-]
+```json title="memo.json"
+{
+  "last_id": 1,
+  "notes": [
+    {
+      "id": 1,
+      "text": "The user prefers tabs over spaces",
+      "tags": [
+        "style"
+      ]
+    }
+  ]
+}
 ```
 
 ## Tools that can fail
@@ -136,11 +208,19 @@ fn remember(memory: Dc<Memory>, text: String, tags: Option<Vec<String>>) -> Resu
 }
 ```
 
-`blocking` is new as well. `remember` writes a file with `std::fs`, which
-blocks the thread until the disk answers; `blocking` runs the handler on
-Tokio's blocking pool, so that the runtime's own threads keep serving other
-requests meanwhile. `recall` stays as it is: it only reads memory. See
-[Handler shapes](../mcp-server/handlers).
+`blocking` is new as well. Every tool now reads a file with `std::fs`, and may
+wait for another server's lock, which blocks the thread; `blocking` runs the
+handler on Tokio's blocking pool, so that the runtime's own threads keep
+serving other requests meanwhile. See [Handler shapes](../mcp-server/handlers).
+`recall` takes it too, and can fail now:
+
+```rust
+#[tool(blocking, descr = "Finds saved notes that mention any word of the query \
+    or carry it as a tag, newest first. An empty query returns every note.")]
+fn recall(memory: Dc<Memory>, query: String) -> Result<Json<Recalled>, Error> {
+    Ok(Json(Recalled { notes: memory.recall(&query)? }))
+}
+```
 
 `forget` answers an id it does not know with an error the model can act on:
 
@@ -190,59 +270,77 @@ running in parallel do not share notes:
     }
 ```
 
-Three tests now: tags travel through `remember` and are found by `recall`;
-notes saved by one server are there for the next one that opens the file; and
-`forget` with an unknown id is a tool error, not a failed call. `serde_json`'s
-`json!` passes arguments of different types in one call:
+Five tests now. Tags travel through `remember` and are found by `recall`;
+notes saved by one server are there for the next one that opens the file;
+`forget` with an unknown id is a tool error, not a failed call; an id is not
+handed out again after its note is forgotten; and two servers on one file both
+keep their notes:
 
 ```rust
     #[tokio::test]
-    async fn notes_outlive_the_server() {
-        let first = memory("reopen");
-        let path = first.path.clone();
-        let client = TestClient::connect(app(first)).await.unwrap();
-        client.tools().call("remember", [("text", "Deploys go out on Tuesdays")]).await.unwrap();
-        client.shutdown().await.unwrap();
+    async fn ids_are_never_reused() {
+        let client = TestClient::connect(app(memory("ids"))).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates monthly")]).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates weekly")]).await.unwrap();
+        client.tools().call("forget", [("id", 2)]).await.unwrap();
 
-        let client = TestClient::connect(app(Memory::open(&path).unwrap())).await.unwrap();
-        let found = client.tools().call("recall", [("query", "deploys")]).await.unwrap();
-        println!("recall   -> {}", text(&found));
-        assert!(text(&found).contains("Tuesdays"));
-        client.shutdown().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn forgetting_a_missing_note_is_a_tool_error() {
-        let client = TestClient::connect(app(memory("forget"))).await.unwrap();
-
-        let result = client.tools().call("forget", [("id", 42)]).await.unwrap();
-        println!("forget   -> is_error: {}, {}", result.is_error, text(&result));
-        assert!(result.is_error);
+        let saved = client.tools().call("remember", [("text", "Logs are kept 30 days")]).await.unwrap();
+        println!("remember -> {}", text(&saved));
+        assert_eq!(text(&saved), "Remembered as note 3.");
 
         client.shutdown().await.unwrap();
     }
 ```
+
+```rust
+    #[tokio::test]
+    async fn two_servers_share_one_file() {
+        let first = memory("shared");
+        let second = Memory::open(&first.path).unwrap();
+        let a = TestClient::connect(app(first)).await.unwrap();
+        let b = TestClient::connect(app(second)).await.unwrap();
+
+        a.tools().call("remember", [("text", "Staging deploys need a ticket")]).await.unwrap();
+        b.tools().call("remember", [("text", "Production deploys need two reviews")]).await.unwrap();
+
+        let found = a.tools().call("recall", [("query", "deploys")]).await.unwrap();
+        println!("recall   -> {}", text(&found));
+        assert!(text(&found).contains("ticket") && text(&found).contains("reviews"));
+
+        a.shutdown().await.unwrap();
+        b.shutdown().await.unwrap();
+    }
+```
+
+`serde_json`'s `json!` passes arguments of different types in one call, as in
+`remembers_and_recalls`, which saves a note with tags.
 
 ```bash
 cargo test -- --nocapture --test-threads=1
 ```
 
 ```text
-running 3 tests
+running 5 tests
 test tests::forgetting_a_missing_note_is_a_tool_error ... forget   -> is_error: true, there is no note 42
+ok
+test tests::ids_are_never_reused ... remember -> Remembered as note 3.
 ok
 test tests::notes_outlive_the_server ... recall   -> {"notes":[{"id":1,"tags":[],"text":"Deploys go out on Tuesdays"}]}
 ok
 test tests::remembers_and_recalls ... remember -> Remembered as note 1.
 recall   -> {"notes":[{"id":1,"tags":["style"],"text":"The user prefers tabs over spaces"}]}
 ok
+test tests::two_servers_share_one_file ... recall   -> {"notes":[{"id":2,"tags":[],"text":"Production deploys need two reviews"},{"id":1,"tags":[],"text":"Staging deploys need a ticket"}]}
+ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
 ```
 
 `--test-threads=1` only keeps the printed lines of one test together.
 `forget` came back `Ok` with `is_error` set: the host shows the model the
-message, and the conversation goes on.
+message, and the conversation goes on. The note saved after `forget(2)` is
+note 3, and the server that saved "Staging deploys need a ticket" finds the
+note the other server saved after it.
 
 ## The whole program
 
@@ -251,7 +349,12 @@ message, and the conversation goes on.
 
 ```rust compile features="server-full" title="src/main.rs"
 use neva::prelude::*;
-use std::{fs, io, path::PathBuf, sync::Mutex};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io,
+    path::PathBuf,
+};
 
 /// One thing worth keeping.
 #[json_schema(serde)]
@@ -276,66 +379,93 @@ struct Recalled {
     notes: Vec<Note>,
 }
 
-/// Every note, kept in a JSON file.
+/// What the file holds: the notes, and the last id handed out.
+#[derive(Default, Serialize, Deserialize)]
+struct Store {
+    last_id: u64,
+    notes: Vec<Note>,
+}
+
+/// The notes, kept in a JSON file that several servers can share.
 struct Memory {
     path: PathBuf,
-    notes: Mutex<Vec<Note>>,
 }
 
 impl Memory {
-    /// Reads the notes saved in `path`, or starts with none if it does not exist.
+    /// Opens the notes in `path`. The file is created with the first note.
     fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let notes = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err),
-        };
-        Ok(Self { path, notes: Mutex::new(notes) })
+        let memory = Self { path: path.into() };
+        // Fail now, not on the first call, on a file that cannot be read.
+        memory.load()?;
+        Ok(memory)
     }
 
-    /// Writes `notes` to a temporary file and renames it over the old one,
+    /// Locks `<name>.lock` next to the file: exclusively to change the notes,
+    /// shared to read them. Every server on the same file takes the same
+    /// lock, so none of them reads a half-written file or writes over a note
+    /// another has just saved. The lock is released when the `File` drops.
+    fn lock(&self, exclusive: bool) -> io::Result<File> {
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_extension("lock"))?;
+        if exclusive {
+            lock.lock()?;
+        } else {
+            lock.lock_shared()?;
+        }
+        Ok(lock)
+    }
+
+    /// Reads the file, or an empty store if it does not exist yet.
+    fn load(&self) -> io::Result<Store> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Store::default()),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// Writes `store` to a temporary file and renames it over the old one,
     /// so that a crash halfway leaves the old file whole.
-    fn save(&self, notes: &[Note]) -> io::Result<()> {
+    fn save(&self, store: &Store) -> io::Result<()> {
         let tmp = self.path.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(notes)?)?;
+        fs::write(&tmp, serde_json::to_vec_pretty(store)?)?;
         fs::rename(&tmp, &self.path)
     }
 
     fn remember(&self, text: String, tags: Vec<String>) -> io::Result<Note> {
-        let mut notes = self.notes.lock().unwrap();
-        let id = notes.last().map_or(1, |last| last.id + 1);
-        let note = Note { id, text, tags };
-        notes.push(note.clone());
-        if let Err(err) = self.save(&notes) {
-            notes.pop();
-            return Err(err);
-        }
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        store.last_id += 1;
+        let note = Note { id: store.last_id, text, tags };
+        store.notes.push(note.clone());
+        self.save(&store)?;
         Ok(note)
     }
 
-    fn recall(&self, query: &str) -> Vec<Note> {
+    fn recall(&self, query: &str) -> io::Result<Vec<Note>> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        let notes = self.notes.lock().unwrap();
-        notes
-            .iter()
+        let _lock = self.lock(false)?;
+        let store = self.load()?;
+        Ok(store
+            .notes
+            .into_iter()
             .rev()
             .filter(|note| words.is_empty() || words.iter().any(|word| note.mentions(word)))
-            .cloned()
-            .collect()
+            .collect())
     }
 
     /// Removes note `id`, and returns it; `None` if there is no such note.
     fn forget(&self, id: u64) -> io::Result<Option<Note>> {
-        let mut notes = self.notes.lock().unwrap();
-        let Some(at) = notes.iter().position(|note| note.id == id) else {
+        let _lock = self.lock(true)?;
+        let mut store = self.load()?;
+        let Some(at) = store.notes.iter().position(|note| note.id == id) else {
             return Ok(None);
         };
-        let note = notes.remove(at);
-        if let Err(err) = self.save(&notes) {
-            notes.insert(at, note);
-            return Err(err);
-        }
+        let note = store.notes.remove(at);
+        self.save(&store)?;
         Ok(Some(note))
     }
 }
@@ -347,10 +477,10 @@ fn remember(memory: Dc<Memory>, text: String, tags: Option<Vec<String>>) -> Resu
     Ok(format!("Remembered as note {}.", note.id))
 }
 
-#[tool(descr = "Finds saved notes that mention any word of the query or carry \
-    it as a tag, newest first. An empty query returns every note.")]
-fn recall(memory: Dc<Memory>, query: String) -> Json<Recalled> {
-    Json(Recalled { notes: memory.recall(&query) })
+#[tool(blocking, descr = "Finds saved notes that mention any word of the query \
+    or carry it as a tag, newest first. An empty query returns every note.")]
+fn recall(memory: Dc<Memory>, query: String) -> Result<Json<Recalled>, Error> {
+    Ok(Json(Recalled { notes: memory.recall(&query)? }))
 }
 
 #[tool(blocking, descr = "Deletes a saved note by its id, for a fact that is \
@@ -442,6 +572,38 @@ mod tests {
         assert!(result.is_error);
 
         client.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn ids_are_never_reused() {
+        let client = TestClient::connect(app(memory("ids"))).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates monthly")]).await.unwrap();
+        client.tools().call("remember", [("text", "The API key rotates weekly")]).await.unwrap();
+        client.tools().call("forget", [("id", 2)]).await.unwrap();
+
+        let saved = client.tools().call("remember", [("text", "Logs are kept 30 days")]).await.unwrap();
+        println!("remember -> {}", text(&saved));
+        assert_eq!(text(&saved), "Remembered as note 3.");
+
+        client.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn two_servers_share_one_file() {
+        let first = memory("shared");
+        let second = Memory::open(&first.path).unwrap();
+        let a = TestClient::connect(app(first)).await.unwrap();
+        let b = TestClient::connect(app(second)).await.unwrap();
+
+        a.tools().call("remember", [("text", "Staging deploys need a ticket")]).await.unwrap();
+        b.tools().call("remember", [("text", "Production deploys need two reviews")]).await.unwrap();
+
+        let found = a.tools().call("recall", [("query", "deploys")]).await.unwrap();
+        println!("recall   -> {}", text(&found));
+        assert!(text(&found).contains("ticket") && text(&found).contains("reviews"));
+
+        a.shutdown().await.unwrap();
+        b.shutdown().await.unwrap();
     }
 }
 ```

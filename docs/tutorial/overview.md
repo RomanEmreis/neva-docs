@@ -37,7 +37,7 @@ memo
   ├── tools       remember(text, tags?)   recall(query)   forget(id)
   ├── resources   memo://notes/{id}, one per note
   ├── prompt      catch_up(topic)
-  └── Memory      the notes, in memory and in notes.json
+  └── Memory      the notes, in notes.json, which several servers can share
 ```
 
 The host decides when the model sees what. The model calls the tools on its
@@ -48,8 +48,9 @@ directly.
 1. **[Project and first tools](./first-tools):** a stdio server with
    `remember` and `recall`, the notes in a shared service, and a test that
    calls them through a real MCP client.
-2. **[Notes on disk](./on-disk):** the notes in a JSON file, written so that a
-   crash cannot corrupt it, a `forget` tool, and errors the model can read.
+2. **[Notes on disk](./on-disk):** the notes in a JSON file that a crash
+   cannot corrupt and several sessions can share, ids that are never reused,
+   a `forget` tool, and errors the model can read.
 3. **[Resources and a prompt](./resources):** every note as a resource, and a
    prompt that starts a conversation with what is saved about a topic.
 4. **[Instructions and a host](./host):** what the model is told about the
