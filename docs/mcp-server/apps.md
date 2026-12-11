@@ -13,7 +13,7 @@ Enabled by the `apps` feature (included in `server-full`).
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["server-macros", "apps"] }
+neva = { version = "0.10", features = ["server-macros", "apps"] }
 ```
 
 ## What a server is actually responsible for

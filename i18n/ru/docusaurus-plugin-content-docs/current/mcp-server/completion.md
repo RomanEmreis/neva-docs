@@ -6,7 +6,7 @@ sidebar_position: 15
 
 MCP позволяет серверам предлагать варианты автодополнения для аргументов запросов и инструментов — аналогично автодополнению по Tab в терминале. Когда клиент вводит частичное значение, он может запросить список подходящих вариантов, и сервер отвечает предложениями.
 
-## Регистрация обработчика автодополнения
+## Регистрация обработчика автодополнения {#registering-a-completion-handler}
 
 Используйте макрос [`#[completion]`](https://docs.rs/neva/latest/neva/attr.completion.html) для регистрации обработчика автодополнения:
 
@@ -33,7 +33,7 @@ async fn complete_language(params: CompleteRequestParams) -> Completion {
 - `params.arg.name` — имя дополняемого аргумента
 - `params.arg.value` — частичное значение, введённое на данный момент
 
-## Тип `Completion`
+## Тип `Completion` {#the-completion-type}
 
 [`Completion::new(values, total)`](https://docs.rs/neva/latest/neva/types/struct.Completion.html) принимает:
 - `values` — предложения для возврата (до лимита страницы)
@@ -51,7 +51,7 @@ async fn complete_language(params: CompleteRequestParams) -> Completion {
 }
 ```
 
-## Пагинация
+## Пагинация {#pagination}
 
 Когда общее количество совпадений превышает желаемое количество возвращаемых элементов, используйте `has_more` для сигнализации о наличии дополнительных результатов. Ответ формируется с помощью builder API:
 
@@ -61,7 +61,7 @@ use neva::prelude::*;
 #[completion]
 async fn complete_resource(params: CompleteRequestParams) -> Completion {
     let filter = &params.arg.value;
-    let all_items: Vec<String> = fetch_all_items().await; // ваш источник данных
+    let all_items: Vec<String> = fetch_all_items().await; // your data source
 
     let matched: Vec<String> = all_items
         .iter()
@@ -76,7 +76,7 @@ async fn complete_resource(params: CompleteRequestParams) -> Completion {
 }
 ```
 
-## Фильтрация по имени аргумента
+## Фильтрация по имени аргумента {#filtering-by-argument-name}
 
 Если сервер содержит несколько запросов или инструментов с разными именами аргументов, можно диспетчеризировать по `params.arg.name`:
 
@@ -91,7 +91,7 @@ async fn complete_args(params: CompleteRequestParams) -> Completion {
 }
 ```
 
-## Использование внедрения зависимостей в обработчиках автодополнения
+## Использование внедрения зависимостей в обработчиках автодополнения {#using-di-in-completion-handlers}
 
 Обработчики автодополнения поддерживают извлечение `Dc<T>` так же, как обработчики инструментов и ресурсов:
 
@@ -129,6 +129,6 @@ async fn main() {
 }
 ```
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/pagination) доступен здесь.

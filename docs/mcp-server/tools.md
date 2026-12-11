@@ -116,8 +116,8 @@ async fn save_profile(profile: Json<Profile>) -> String {
 }
 ```
 
-The schema is inlined under the argument's name, nested types included, with
-no `$ref` into a `$defs` table:
+The schema is inlined under the argument's name, nested types included, and
+a type two arguments share is inlined under each:
 
 ```json
 {
@@ -139,8 +139,53 @@ no `$ref` into a `$defs` table:
 A property is not a root schema, so it carries none of a root's keywords: no
 `$schema`, and no `title` naming the Rust type. A title the type sets itself,
 with `#[schemars(title = "...")]`, is kept. A type that derives no schema is
-published as `{ "type": "object" }`, and a recursive type, which cannot be
-inlined, needs an explicit `input_schema`.
+published as `{ "type": "object" }`.
+
+A recursive type cannot be inlined all the way down. It is inlined once, under
+the argument's name, and its references to itself point into a `$defs` table at
+the root of the `inputSchema`, where they resolve:
+
+```rust compile
+use neva::prelude::*;
+
+#[json_schema(de)]
+struct Folder {
+    name: String,
+    children: Vec<Folder>,
+}
+
+#[tool(descr = "Creates a folder tree")]
+async fn create_tree(root: Json<Folder>) -> String {
+    format!("created {} with {} children", root.name, root.children.len())
+}
+```
+
+```json
+{
+  "type": "object",
+  "$defs": {
+    "Folder": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Folder" } }
+      },
+      "required": ["name", "children"]
+    }
+  },
+  "properties": {
+    "root": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Folder" } }
+      },
+      "required": ["name", "children"]
+    }
+  },
+  "required": ["root"]
+}
+```
 
 ## Output Schema
 

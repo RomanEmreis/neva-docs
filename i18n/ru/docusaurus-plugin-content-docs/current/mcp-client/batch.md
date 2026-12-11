@@ -7,7 +7,7 @@ sidebar_position: 10
 Neva поддерживает **пакетные запросы JSON-RPC 2.0** — способ отправить несколько запросов к серверу за один сетевой обмен и получить все ответы сразу.
 Это удобно, когда нужно получить несколько независимых данных (список инструментов, ресурсы, результаты промптов и т.д.) и хочется минимизировать задержку.
 
-## Создание пакета
+## Создание пакета {#building-a-batch}
 
 Используйте [`client.batch()`](https://docs.rs/neva/latest/neva/client/struct.Client.html#method.batch), чтобы получить [`BatchBuilder`](https://docs.rs/neva/latest/neva/client/batch/struct.BatchBuilder.html), добавьте нужные запросы цепочкой и вызовите `.send()`:
 
@@ -37,7 +37,7 @@ async fn main() -> Result<(), Error> {
 
 [`send()`](https://docs.rs/neva/latest/neva/client/batch/struct.BatchBuilder.html#method.send) возвращает `Vec<Response>` в том же порядке, в котором были добавлены запросы.
 
-## Доступные методы пакета
+## Доступные методы пакета {#available-batch-methods}
 
 | Метод | Эквивалент одиночного вызова |
 |---|---|
@@ -50,15 +50,15 @@ async fn main() -> Result<(), Error> {
 | `.get_prompt(name, args)` | `client.prompts().get(name, args)` |
 | `.notify(method, params)` | уведомление без ожидания ответа |
 
-:::warning `ping` удалён
-MCP 2026-07-28 удалил метод `ping`, поэтому `BatchBuilder::ping` и
-`Client::ping` больше не существуют. Если нужна проверка живости,
+:::warning `ping` нет
+В MCP 2026-07-28 нет метода `ping`, поэтому в сборке по умолчанию нет
+`BatchBuilder::ping` и `Client::ping`. Если нужна проверка живости,
 используйте [собственный обработчик](../mcp-server/basics#custom-handlers)
 под своим именем метода. Под флагом
 [`legacy-spec`](../legacy-spec.md) они возвращаются.
 :::
 
-## Пакеты и multi round-trip запросы
+## Пакеты и multi round-trip запросы {#batches-and-multi-round-trip-requests}
 
 Пакет, в котором происходит получение данных, проходит через цикл повторов
 [MRTR](../spec-2026-07-28.md#multi-round-trip-requests-mrtr) пошагово: одна
@@ -76,7 +76,7 @@ MCP 2026-07-28 удалил метод `ping`, поэтому `BatchBuilder::pin
 проверяются по одному.
 :::
 
-## Обработка ответов
+## Обработка ответов {#processing-responses}
 
 Каждый элемент возвращаемого `Vec<Response>` соответствует запросу по порядку. Используйте [`into_result::<T>()`](https://docs.rs/neva/latest/neva/types/enum.Response.html#method.into_result) для десериализации ответа в нужный тип:
 
@@ -91,11 +91,11 @@ let responses = client
 let tools = responses[0].clone().into_result::<ListToolsResult>()?;
 let add   = responses[1].clone().into_result::<CallToolResponse>()?;
 
-println!("Инструменты: {:?}", tools.tools);
+println!("Tools: {:?}", tools.tools);
 println!("add(40, 2) = {:?}", add.content);
 ```
 
-### Деструктуризация по шаблону
+### Деструктуризация по шаблону {#pattern-destructuring}
 
 Для пакета фиксированного размера можно деструктурировать срез напрямую:
 
@@ -113,16 +113,16 @@ let responses = client
 
 let [tools, resources, prompts, add_result, daily, greeting] =
     responses.as_slice() else {
-        return Err(Error::new(ErrorCode::InternalError, "неожиданное количество ответов"));
+        return Err(Error::new(ErrorCode::InternalError, "unexpected number of responses"));
     };
 
-let tools    = tools.clone().into_result::<ListToolsResult>()?;
-let add      = add_result.clone().into_result::<CallToolResponse>()?;
-let daily    = daily.clone().into_result::<ReadResourceResult>()?;
+let tools   = tools.clone().into_result::<ListToolsResult>()?;
+let add     = add_result.clone().into_result::<CallToolResponse>()?;
+let daily   = daily.clone().into_result::<ReadResourceResult>()?;
 let greeting = greeting.clone().into_result::<GetPromptResult>()?;
 ```
 
-## Уведомления в пакете
+## Уведомления в пакете {#notifications-in-a-batch}
 
 Уведомления отправляются без ожидания ответа — они включаются в запрос, но **не** порождают слот в возвращаемом `Vec`:
 
@@ -136,7 +136,7 @@ let responses = client
     .send()
     .await?;
 
-// responses содержит 1 элемент (только list_tools вернул ответ)
+// responses has 1 element (only list_tools produced a response)
 let tools = responses[0].clone().into_result::<ListToolsResult>()?;
 ```
 
@@ -154,7 +154,7 @@ let tools = responses[0].clone().into_result::<ListToolsResult>()?;
 Как и любой запрос, пакет, который вызывающий перестал ждать,
 [отменяется](./basics#timeouts-and-cancellation) — каждый запрос в нём.
 
-## На стороне сервера
+## На стороне сервера {#server-side}
 
 Никакой дополнительной настройки сервера не требуется. Любой Neva-сервер — на транспортах `stdio` и HTTP — обрабатывает пакетные запросы JSON-RPC 2.0 автоматически.
 Стандартной конфигурации достаточно:
@@ -171,6 +171,6 @@ async fn main() {
 }
 ```
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/batch) доступен здесь.

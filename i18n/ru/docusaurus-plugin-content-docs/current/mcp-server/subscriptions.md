@@ -10,12 +10,12 @@ sidebar_position: 18
 `subscriptions/listen` сама и рассылает ваши обычные вызовы `Context` во все
 потоки, чей фильтр их допускает.
 
-## Объявите то, что умеете отправлять
+## Объявите то, что умеете отправлять {#advertise-what-you-can-push}
 
 Принятый фильтр — это запрошенный, **суженный до объявленных возможностей**,
 так что объявленное сервером и есть то, на что клиент может подписаться:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -42,14 +42,16 @@ async fn main() {
 **исключается из подтверждения**, а не приводит к отказу. Подписка всё равно
 открывается, и клиент сразу узнаёт, что эти типы никогда не придут.
 
-## Ваши обработчики не меняются
+## Ваши обработчики не меняются {#your-handlers-do-not-change}
 
 Мутирующие методы `Context` рассылают уведомления сами — все существующие
 места вызова продолжают работать, а сервер, у которого раньше не было
 подписок, теперь их питает:
 
-```rust
-// Отправляет `notifications/tools/list_changed` каждому потоку, который просил
+```rust compile-fragment
+use neva::prelude::*;
+
+// Emits `notifications/tools/list_changed` to every stream that asked for it
 ctx.tools().add(Tool::new("greet", || async { "hello" })).await?;
 let _ = ctx.tools().remove("greet").await?;
 
@@ -60,7 +62,7 @@ let _ = ctx.prompts().remove("summarize").await?;
 ctx.resources().add(Resource::new("res://config", "config")).await?;
 let _ = ctx.resources().remove("res://config").await?;
 
-// `notifications/resources/updated` — только потокам, где указан этот URI
+// `notifications/resources/updated` — only to streams listing this URI
 ctx.resources().notify_updated("res://config").await?;
 ```
 
@@ -77,26 +79,28 @@ ctx.resources().notify_updated("res://config").await?;
 `Context::task_changed` некуда доставлять, а клиенты узнают статус задачи
 опросом [`tasks/get`](./tasks).
 
-## Кто слушает
+## Кто слушает {#asking-who-is-listening}
 
 [`ctx.resources().is_subscribed`](https://docs.rs/neva/latest/neva/app/context/api/struct.Resources.html#method.is_subscribed)
 отвечает по живым потокам, так что можно пропустить **дорогую локальную
 работу**, которую всё равно никто не получит:
 
-```rust
+```rust compile-fragment
+use neva::prelude::*;
+
 let resources = ctx.resources();
 if resources.is_subscribed(&"res://config".into()) {
-    // перерисовать снимок, обновить кэш — та самая дорогая часть,
-    // которую стоит пропустить, если на этом узле никто не слушает
+    // re-render the snapshot, refresh the cache — the expensive part,
+    // worth skipping when nobody on this node is listening
 }
 
-// Публикуем в любом случае — фильтры подписок сами всё разошлют.
+// Publish either way — the subscription filters route it.
 resources.notify_updated("res://config").await?;
 ```
 
 :::warning `is_subscribed` знает только про свой узел
 Он отвечает лишь за тот экземпляр, где выполняется обработчик. При
-[шине уведомлений](#запуск-нескольких-экземпляров) подписчик на другом
+[шине уведомлений](#running-more-than-one-instance) подписчик на другом
 экземпляре может ждать ровно то обновление, которое этот экземпляр пропустит.
 
 Именно поэтому `notify_updated` не делает предпроверку: он публикует
@@ -105,10 +109,10 @@ resources.notify_updated("res://config").await?;
 чтобы решить, слать ли уведомление.
 :::
 
-## Запуск нескольких экземпляров
+## Запуск нескольких экземпляров {#running-more-than-one-instance}
 
 Поток `subscriptions/listen` — это сокет, который держит ровно один процесс, а
-[транспорт без состояния](./http#транспорт-не-хранит-состояние) ни к какому
+[транспорт без состояния](./http#the-transport-is-stateless) ни к какому
 экземпляру клиента не привязывает. Поэтому подписчик и запрос, который меняет
 сервер, регулярно попадают на разные экземпляры:
 
@@ -135,11 +139,11 @@ struct RedisBus { /* … */ }
 
 impl NotificationBus for RedisBus {
     async fn publish(&self, notification: BusNotification) {
-        // передать фоновому соединению
+        // hand off to a background connection
     }
 
     fn subscribe(&self) -> impl Stream<Item = BusNotification> + Send + 'static {
-        // уведомления всех экземпляров, включая собственные
+        // every instance's notifications, this one's own included
     }
 }
 
@@ -156,9 +160,9 @@ App::new()
 *распространение*. neva поставляет трейт и локальное поведение по умолчанию;
 готовые реализации (Redis pub/sub, NATS, Postgres `LISTEN`/`NOTIFY`) живут вне
 крейта — как и для
-[`RequestStateStore`](./http#запуск-нескольких-экземпляров).
+[`RequestStateStore`](./http#running-more-than-one-instance).
 
-### Контракт
+### Контракт {#the-contract}
 
 | Правило | Почему |
 |---|---|
@@ -184,7 +188,7 @@ App::new()
 **и** `with_notification_bus`.
 :::
 
-## Что идёт по проводу
+## Что идёт по проводу {#what-goes-on-the-wire}
 
 ```
 --> subscriptions/listen  { "notifications": SubscriptionFilter }
@@ -198,7 +202,7 @@ App::new()
 `_meta["io.modelcontextprotocol/subscriptionId"]`, чтобы клиент, у которого по
 одному каналу идёт несколько подписок, мог их разделить.
 
-## Как завершается подписка
+## Как завершается подписка {#how-a-subscription-ends}
 
 | Что происходит | Где применимо |
 |---|---|
@@ -216,7 +220,7 @@ App::new()
 инициативе, СЛЕДУЕТ сначала отправить пустой результат, чтобы клиент отличил
 упорядоченное завершение от оборванного соединения.
 
-Именно поэтому остановка [двухфазная](./shutdown#что-происходит-при-остановке).
+Именно поэтому остановка [двухфазная](./shutdown#what-shutdown-actually-does).
 Сигнал завершает подписки и ждёт, пока каждый результат дойдёт до исходящего
 канала, и только потом разбирается транспорт; `run` при этом дожидается
 писателей транспорта, так что результат переживает уроненную следом среду
@@ -226,14 +230,14 @@ App::new()
 медленнее того, который их не умеет.
 :::
 
-## Транспорты
+## Транспорты {#transports}
 
 | Транспорт | Как несётся поток |
 |---|---|
 | Streamable HTTP | `POST` с listen получает ответ `text/event-stream`, и уведомления идут в его теле. Это третий способ превратить `POST` в поток — наряду с `logLevel` и `progressToken`, — и, в отличие от них, он не требует фичи `tracing` |
 | `stdio` | Сообщения перемежаются с выводом в stdout |
 
-## Под флагом `legacy-spec`
+## Под флагом `legacy-spec` {#under-legacy-spec}
 
 Пара RPC-методов возвращается, и подпиской снова владеет сервер:
 `ctx.resources().subscribe(uri)`, `ctx.resources().unsubscribe(&uri)` и
@@ -242,7 +246,7 @@ App::new()
 подписки из обработчиков — подпиской теперь владеет клиент, и серверу
 добавлять нечего.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [`examples/subscriptions`](https://github.com/RomanEmreis/neva/tree/main/examples/subscriptions)
   — сервер и клиент по HTTP

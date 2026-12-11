@@ -189,13 +189,13 @@ async fn pay_a_bill(ctx: Context) -> Result<&'static str, Error> {
 }
 ```
 
-:::warning Completion notifications are gone
-MCP 2026-07-28 removed `notifications/elicitation/complete` — **answering
-the input request is the completion signal**. `Context::complete_elicitation`,
-`Client::on_elicitation_completed`, and `ElicitationCompleteParams` no longer
-exist.
+:::warning No completion notification
+MCP 2026-07-28 has no `notifications/elicitation/complete`: **answering the
+input request is the completion signal**, and the default build has no
+`Context::complete_elicitation`, `Client::on_elicitation_completed` or
+`ElicitationCompleteParams`.
 
-URL elicitation also lost its `elicitationId`: with no server-initiated
+URL elicitation has no `elicitationId` either: with no server-initiated
 completion signal there is nothing to correlate. A server that needs to
 track an elicitation across retries encodes its own identifier in
 `requestState` — for example via `ctx.memo`.

@@ -7,7 +7,7 @@ sidebar_position: 6
 :::warning Устарело с момента появления
 MCP 2026-07-28 убрал сэмплирование как *push*-запрос, управляемый
 возможностями. Теперь клиент обрабатывает
-[input-запросы](../spec-2026-07-28.md#виды-input-запросов-elicitation-sampling-roots)
+[input-запросы](../spec-2026-07-28.md#input-request-kinds-elicitation-sampling-roots)
 `sampling/createMessage` внутри собственного цикла раундов MRTR, поэтому
 вызывающий `client.tools().call` по-прежнему видит один вызов.
 
@@ -37,7 +37,7 @@ MCP 2026-07-28 убрал сэмплирование как *push*-запрос,
 >   * как обрабатываются запросы
 > * Клиент возвращает структурированные результаты серверу
 
-## Конфигурация клиента
+## Конфигурация клиента {#client-configuration}
 
 Поддержка сэмплирования должна быть явно включена на клиенте:
 ```rust
@@ -53,7 +53,7 @@ let mut client = Client::new()
 тот вид, который клиент объявил, а запрос к необъявившему клиенту приводит к
 ошибке, а не к подвисанию раунда.
 
-## Обработчик сэмплирования
+## Обработчик сэмплирования {#sampling-handler}
 
 Зарегистрируйте обработчик через
 [`Client::map_sampling`](https://docs.rs/neva/latest/neva/client/struct.Client.html#method.map_sampling).
@@ -66,7 +66,7 @@ use neva::prelude::*;
 use neva::types::sampling::{CreateMessageRequestParams, CreateMessageResult};
 
 async fn complete(params: CreateMessageRequestParams) -> CreateMessageResult {
-    // Здесь логика сэмплирования на стороне клиента
+    // Client-side sampling logic goes here
     CreateMessageResult::assistant()
         .with_model("o3-mini")
         .with_content("...")
@@ -78,13 +78,13 @@ async fn main() -> Result<(), Error> {
     let mut client = Client::new()
         .with_options(|opt| opt.with_default_http());
 
-    // Устарело с момента появления, как и весь вид sampling.
+    // Deprecated on arrival, like the whole sampling kind.
     #[allow(deprecated)]
     client.map_sampling(complete);
 
     client.connect().await?;
 
-    // Раунды MRTR происходят внутри этого единственного вызова.
+    // The MRTR round-trips happen inside this one call.
     let result = client.tools().call("summarize_report", [("topic", "EMEA")]).await?;
 
     client.disconnect().await
@@ -99,7 +99,7 @@ async fn main() -> Result<(), Error> {
 контекст слишком длинный. Обработчик, который может завершиться ошибкой,
 возвращает `Result<CreateMessageResult, Error>`:
 
-```rust
+```rust compile
 use neva::prelude::*;
 use neva::types::sampling::{CreateMessageRequestParams, CreateMessageResult};
 
@@ -144,7 +144,7 @@ async fn main() -> Result<(), Error> {
 [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Анализ запросов на сэмплирование
+## Анализ запросов на сэмплирование {#inspecting-sampling-requests}
 
 Входящий [CreateMessageRequestParams](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageRequestParams.html) содержит:
 * Сообщения запроса
@@ -153,23 +153,23 @@ async fn main() -> Result<(), Error> {
 * Метаданные инструментов
 * Предыдущие результаты инструментов (для многошагового сэмплирования)
 
-### Доступ к текстовым запросам
+### Доступ к текстовым запросам {#access-text-prompts}
 ```rust
 let prompts: Vec<&TextContent> = params.text().collect();
 ```
 Включает все накопленные текстовые сообщения пользователя и ассистента.
 
-### Определение запросов на использование инструментов
+### Определение запросов на использование инструментов {#detecting-tool-usage-requests}
 Клиент может проверить, разрешает ли или ожидает ли сервер использование инструментов через
 `tool_choice`:
 ```rust
 if params.tool_choice.is_some_and(|c| !c.is_none()) {
-    // Модели разрешено или требуется вызвать инструменты
+    // Model is allowed or required to call tools
 }
 ```
 Это позволяет клиенту решить, производить ли вызовы инструментов или конечный текст.
 
-## Использование инструментов
+## Использование инструментов {#tool-use}
 
 Если инструменты включены, клиент может ответить запросом на вызов инструмента вместо
 обычного текста.
@@ -187,7 +187,7 @@ CreateMessageResult::assistant()
 * Аргументы инструментов должны соответствовать схеме инструмента
 :::
 
-## Обработка результатов инструментов
+## Обработка результатов инструментов {#handling-tool-results}
 
 После выполнения инструментов сервером он отправит повторный запрос на сэмплирование,
 содержащий результаты инструментов.
@@ -202,7 +202,7 @@ let results: Vec<&ToolResult> = params.results().collect();
 * Сформировать финальный ответ ассистента
 * Завершить шаг сэмплирования
 
-## Формирование финальных ответов
+## Формирование финальных ответов {#producing-final-responses}
 
 Для возврата обычного сообщения ассистента и завершения цикла сэмплирования:
 ```rust
@@ -213,7 +213,7 @@ CreateMessageResult::assistant()
 ```
 Вызов [end_turn()](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageResult.html#method.end_turn) сигнализирует серверу о завершении сэмплирования.
 
-## Когда настраивать сэмплирование клиента
+## Когда настраивать сэмплирование клиента {#when-to-customize-client-sampling}
 
 Рассмотрите пользовательскую логику сэмплирования, когда:
 * Нужно интегрировать проприетарные или локальные модели
@@ -221,5 +221,5 @@ CreateMessageResult::assistant()
 * Нужна фильтрация или аудит запросов
 * Требуются детерминированные или политически-управляемые ответы
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный рабочий пример доступен [здесь](https://github.com/RomanEmreis/neva/blob/main/examples/sampling/client/src/main.rs).

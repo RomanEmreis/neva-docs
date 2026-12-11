@@ -84,6 +84,10 @@ async fn long_running_task(token: Meta<ProgressToken>, command: String) {
 
 If a client does not include a `progressToken` in its request, `Meta<ProgressToken>` will still be present but empty — progress events emitted with it will simply be discarded.
 
+An event on the `progress` target without a `token` or without a numeric
+`value` sends nothing, and a `total` that is not a number is left out of the
+notification.
+
 ## Learn By Example
 
 Here you may find the full [example](https://github.com/RomanEmreis/neva/tree/main/examples/progress).

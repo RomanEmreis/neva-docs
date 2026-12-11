@@ -12,7 +12,7 @@ sidebar_position: 13
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["client", "apps"] }
+neva = { version = "0.10", features = ["client", "apps"] }
 ```
 
 :::info Клиент на neva — не браузер
@@ -23,9 +23,9 @@ neva = { version = "0.8", features = ["client", "apps"] }
 модель. Рендеринг — ваш.
 :::
 
-## Объявление capability
+## Объявление capability {#declaring-the-capability}
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -52,7 +52,7 @@ async fn main() -> Result<(), Error> {
 Чтобы назвать другой набор, используйте
 [`with_app_mime_types`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_app_mime_types):
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 fn main() {
@@ -72,10 +72,10 @@ fn main() {
 без объявления.
 :::
 
-### Куда это отправляется
+### Куда это отправляется {#where-it-is-sent}
 
 MCP 2026-07-28
-[заменил рукопожатие на discovery](../spec-2026-07-28#discovery-вместо-рукопожатия),
+[заменил рукопожатие на discovery](../spec-2026-07-28#discovery-replaces-the-handshake),
 так что вешать объявление на всё соединение стало некуда. Вместо этого оно едет
 в **каждом запросе**, в его `_meta` под ключом
 `io.modelcontextprotocol/clientCapabilities`:
@@ -100,19 +100,19 @@ MCP 2026-07-28
 `initialize` внутри `capabilities.extensions`.
 
 Сервер читает её через
-[`Context::supports_apps()`](../mcp-server/apps#как-спросить-умеет-ли-вызывающая-сторона-рендерить)
+[`Context::supports_apps()`](../mcp-server/apps#asking-whether-the-caller-can-render)
 и может менять свой `content` в зависимости от того, умеете ли вы рендерить.
 
 Заметьте, что объявление нужно только для того, чтобы сервер мог *менять* свой
 ответ. Чтение метаданных из `tools/list` и `resources/read` — всё остальное на
 этой странице — не требует никакого согласования.
 
-## Поиск инструментов с лицом
+## Поиск инструментов с лицом {#finding-the-tools-that-have-a-face}
 
 [`Tool::ui()`](https://docs.rs/neva/latest/neva/types/struct.Tool.html#method.ui)
 читает блок `_meta.ui` обратно:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -127,7 +127,7 @@ async fn main() -> Result<(), Error> {
     let tools = client.tools().list(None).await?;
 
     for tool in tools.tools.iter() {
-        // Текстовый ответ есть у каждого инструмента; лицо — не у каждого.
+        // Every tool has a `content` answer; only some have a face.
         let Some(ui) = tool.ui() else {
             println!("{}: no UI", tool.name);
             continue;
@@ -171,11 +171,11 @@ async fn main() -> Result<(), Error> {
 этого никто не сделает.
 :::
 
-## Получение документа
+## Получение документа {#fetching-the-document}
 
 Это тот самый `resources/read`, который хост делает перед открытием iframe:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -202,7 +202,7 @@ async fn main() -> Result<(), Error> {
                 contents.mime().unwrap_or("?"),
                 contents.text().map(str::len).unwrap_or_default()
             );
-            // Блок, который хост превращает в CSP и атрибут `allow`.
+            // The block the host turns into a CSP and an `allow` attribute.
             println!("  _meta.ui: {:?}", contents.ui());
         }
     }
@@ -214,7 +214,7 @@ async fn main() -> Result<(), Error> {
 Чтение `ui://` всегда возвращается как `text/html;profile=mcp-app`. Блок
 `_meta.ui` несёт `csp`, `permissions`, `domain` и `prefersBorder` — что означает
 каждое поле, см. в
-[Блоке безопасности](../mcp-server/apps#блок-безопасности).
+[Блоке безопасности](../mcp-server/apps#the-security-block).
 
 :::warning Отсутствие — не разрешение
 Отсутствующий `_meta.ui` или отсутствующий `csp` внутри него — это
@@ -227,7 +227,7 @@ async fn main() -> Result<(), Error> {
 даёт клиенту методы доступа `uri`, `text`, `blob`, `json`, `mime`, `title` и
 `annotations`; *билдеры* — серверные.
 
-## Что дальше
+## Что дальше {#whats-next}
 
 * [MCP Apps на сервере](../mcp-server/apps) — как отдавать инструмент и документ
 * [Инструменты](./tools) — вызов инструментов и структурированные результаты

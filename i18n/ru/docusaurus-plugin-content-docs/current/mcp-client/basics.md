@@ -6,7 +6,7 @@ sidebar_position: 1
 
 Давайте воспользуемся MCP-клиентом Neva для подключения к вашим MCP-серверам (и другим тоже).
 
-## Создание приложения
+## Создание приложения {#create-an-app}
 
 Создайте новое бинарное приложение:
 ```bash
@@ -18,7 +18,7 @@ cd neva-mcp-client
 
 ```toml
 [dependencies]
-neva = { version = "...", features = "client-full" }
+neva = { version = "0.10", features = ["client-full"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -34,16 +34,16 @@ async fn main() -> Result<(), Error> {
     let mut client = Client::new()
         .with_options(|opt| opt
             .with_stdio(
-                "cargo",
+                "cargo", 
                 ["run", "--manifest-path", "./neva-mcp-server/Cargo.toml"]));
-
+    
     client.connect().await?;
-
+    
     let args = ("name", "John");
     let result = client.tools().call("hello", args).await?;
 
     println!("{:?}", result.content);
-
+    
     client.disconnect().await
 }
 ```
@@ -67,9 +67,8 @@ async fn main() -> Result<(), Error> {
 
 :::note `disconnect()` — локальная операция
 Он останавливает транспорт и **ничего** не отправляет по сети. В протоколе
-нет прощального сообщения: `notifications/cancelled` без параметров, который
-neva отправляла раньше, не проходит проверку по схеме самой спецификации, а о
-том, что клиент ушёл, сервер и так узнаёт по закрытому соединению.
+нет прощального сообщения: о том, что клиента больше нет, сервер узнаёт по
+закрытому соединению.
 :::
 
 ## Когда `connect` не удался {#when-connect-fails}
@@ -93,16 +92,16 @@ async fn main() -> Result<(), Error> {
         .with_options(|opt| opt.with_stdio("weather-mcp", ["--stdio"]));
 
     if let Err(err) = client.connect().await {
-        eprintln!("установленный сервер не запустился: {err}");
+        eprintln!("the installed server did not start: {err}");
 
-        // Тот же клиент, но теперь нацеленный на локальную сборку.
+        // The same client, pointed at a locally built copy instead.
         client = client.with_options(|opt| opt
             .with_stdio("cargo", ["run", "-p", "weather-mcp"]));
         client.connect().await?;
     }
 
     let tools = client.tools().list(None).await?;
-    println!("{} инструментов", tools.tools.len());
+    println!("{} tools", tools.tools.len());
 
     client.disconnect().await
 }
@@ -165,21 +164,21 @@ let prompt = client.prompts().get("hello_world_code", args).await?;
 let resource = client.resources().read("res://resource-1").await?;
 ```
 
-## Список инструментов, промптов и ресурсов
+## Список инструментов, промптов и ресурсов {#list-of-tools-prompts-and-resources}
 
 Наконец, вот как динамически изучить все доступные инструменты, промпты и ресурсы.
 
 ```rust
-// Все инструменты, со всех страниц
+// Every tool, every page of them
 let tools = client.tools().list_all().await?;
 
-// Все ресурсы
+// Every resource
 let resources = client.resources().list_all().await?;
 
-// Первая страница шаблонов ресурсов
+// The first page of resource templates
 let templates = client.resources().templates(None).await?;
 
-// Все промпты
+// Every prompt
 let prompts = client.prompts().list_all().await?;
 ```
 
@@ -195,18 +194,18 @@ let prompts = client.prompts().list_all().await?;
 предыдущей страницы — следующую:
 
 ```rust
-// Первые 10
+// First 10
 let resources = client.resources().list(None).await?;
 
-// Следующие 10
+// Next 10
 let resources = client.resources().list(resources.next_cursor).await?;
 
-// Ещё 10
+// Next 10
 let resources = client.resources().list(resources.next_cursor).await?;
 ```
 
 Списки на стороне сервера упорядочены детерминированно по имени, поэтому
-постраничный обход больше не может пропустить или продублировать запись. См.
+постраничный обход никогда не пропускает и не дублирует запись. См.
 [Порядок в списке](../mcp-server/tools#listing-order).
 
 ## Совместное использование клиента {#sharing-a-client}
@@ -242,6 +241,39 @@ async fn main() -> Result<(), Error> {
 Настройка по-прежнему требует `&mut self`: `connect`, обработчики `map_*` и
 `on_*` и корневые каталоги настраиваются до того, как клиент станет общим.
 
+## Уведомления и запросы сервера {#notifications-and-server-requests}
+
+Клиент читает то, что присылает сервер, в одном цикле, и этот цикл никогда не
+ждёт ваших обработчиков. Уведомления попадают в свои обработчики
+([`subscribe`](./subscriptions) и помощники `on_*`) по одному, в порядке
+прихода, в отдельной задаче. Каждый запрос сервера —
+[elicitation](./elicitation), [сэмплирование](./sampling) или
+[корневые каталоги](./roots) — обрабатывается в собственной задаче. Поэтому
+медленный обработчик задерживает уведомления за собой, но никогда — ответы на
+ваши вызовы.
+
+Это же значит, что вызов может вернуться раньше, чем обработано уведомление,
+пришедшее перед его ответом. Чтобы действовать по тому, что увидел обработчик,
+пусть обработчик отправит это куда-нибудь, например в канал, а вы ждите там:
+
+```rust
+use neva::types::notification::Notification;
+
+let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+client.on_tools_changed(move |_: Notification| {
+    let tx = tx.clone();
+    async move {
+        let _ = tx.send(());
+    }
+});
+
+client.tools().call("install_plugin", ("name", "weather")).await?;
+
+// The tool list changed: re-list once the handler has seen it.
+rx.recv().await;
+let tools = client.tools().list_all().await?;
+```
+
 ## Таймауты и отмена {#timeouts-and-cancellation}
 
 Запрос, которого клиент перестал ждать, **отменяется** — когда он превышает
@@ -252,7 +284,7 @@ async fn main() -> Result<(), Error> {
 ```rust
 use std::time::Duration;
 
-// Удалён через секунду: сервер получит указание прекратить работу над ним.
+// Dropped after a second: the server is told to stop working on it.
 let result = tokio::time::timeout(
     Duration::from_secs(1),
     client.tools().call("slow_report", ()),
@@ -267,7 +299,7 @@ let result = tokio::time::timeout(
 брошенного [пакета](./batch) тоже отменяются; легаси-`initialize`, который
 спецификация отменять не разрешает, — никогда.
 
-## Кэширование
+## Кэширование {#caching}
 
 Каждый результат-список — а также `server/discover` и `resources/read` —
 несёт `ttlMs` и `cacheScope`. В MCP 2026-07-28 это **обязательные** члены, а
@@ -279,5 +311,5 @@ let result = tokio::time::timeout(
 | `private` | Кэшируется только для этого клиента (значение по умолчанию) |
 | `public` | Может использоваться разными клиентами |
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/client) доступен здесь.

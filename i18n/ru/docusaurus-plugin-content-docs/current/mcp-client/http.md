@@ -6,12 +6,11 @@ sidebar_position: 8
 
 Помимо `stdio`, клиенты Neva поддерживают подключение к MCP-серверам по **потоковому HTTP**.
 
-## Что делает `connect()`
+## Что делает `connect()` {#what-connect-does}
 
 `connect()` открывает соединение единственным запросом **`server/discover`** —
-рукопожатия `initialize` / `initialized` больше нет. `Client::discover()` —
-явный вызов; `Client::init()` остаётся псевдонимом для обратной
-совместимости.
+рукопожатия `initialize` / `initialized` нет. `Client::discover()` — явный
+вызов, а `Client::init()` — его псевдоним.
 
 Каждый последующий `POST` несёт:
 
@@ -27,12 +26,12 @@ sidebar_position: 8
 
 `Client::server_info` читается из
 `_meta["io.modelcontextprotocol/serverInfo"]`, который несёт каждый
-результат, — в результате discovery этого поля больше нет. А
-[инструкции](./basics#server-instructions) сервера остались там, и
+результат, а не из результата discovery. А
+[инструкции](./basics#server-instructions) сервера — в результате discovery, и
 `Client::server_instructions` читает их оттуда.
 
-Отдельного SSE-потока `GET` в транспорте больше нет — neva его не открывает
-под капотом `connect()`. Серверные уведомления вместо этого приходят на
+Отдельного SSE-потока `GET` в транспорте нет, и `connect()` его не
+открывает. Серверные уведомления вместо этого приходят на
 запросе [`subscriptions/listen`](./subscriptions): ответ на этот `POST` и есть
 поток, а открывает его `Client::listen`.
 
@@ -50,7 +49,7 @@ JSON-RPC или с неизвестным кодом, — он откатыва�
 соединение, необратимо и до любого другого трафика — то есть сборка с
 `legacy-spec` не нужна только ради подключения к старому серверу.
 
-`with_mcp_version(...)` на клиенте по-прежнему существует, но выбирает лишь
+`with_mcp_version(...)` на клиенте выбирает лишь
 **версию, о которой договаривается откат**; он никогда не заставит
 `server/discover` отклонить корректный сервер MCP 2026-07-28.
 
@@ -61,7 +60,7 @@ JSON-RPC или с неизвестным кодом, — он откатыва�
 на предложенной версии значило бы отказывать каждому серверу, который на шаг
 старше клиента, — а ровно ради этого случая согласование и существует.
 
-## Подключение через HTTP
+## Подключение через HTTP {#connecting-via-http}
 
 Используйте [`with_http()`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_http) для настройки клиента на HTTP-транспорт:
 
@@ -77,13 +76,13 @@ async fn main() -> Result<(), Error> {
 
     client.connect().await?;
 
-    // Вызов инструментов, чтение ресурсов и т.д.
+    // Call tools, read resources, etc.
 
     client.disconnect().await
 }
 ```
 
-## Конфигурация HTTP по умолчанию
+## Конфигурация HTTP по умолчанию {#default-http-configuration}
 
 Для быстрого старта используйте [`with_default_http()`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_default_http), который подключается к `127.0.0.1:3000` с конечной точкой `/mcp` по умолчанию:
 
@@ -92,7 +91,7 @@ let mut client = Client::new()
     .with_options(|opt| opt.with_default_http());
 ```
 
-## TLS / HTTPS
+## TLS / HTTPS {#tls--https}
 
 Для подключения к HTTPS-серверу настройте TLS на клиенте:
 
@@ -102,7 +101,7 @@ let mut client = Client::new()
         .with_http(|http| http
             .bind("localhost:7878")
             .with_tls(|tls| tls
-                .with_certs_verification(false)))); // Отключить для самоподписанных сертификатов
+                .with_certs_verification(false)))); // Disable for self-signed certs
 ```
 
 :::warning
@@ -110,12 +109,12 @@ let mut client = Client::new()
 В продакшене всегда используйте корректно подписанный сертификат и не отключайте проверку.
 :::
 
-## Аутентификация по токену Bearer
+## Аутентификация по токену Bearer {#bearer-token-authentication}
 
 Если MCP-сервер требует JWT-аутентификацию, прикрепите токен Bearer с помощью [`with_auth()`](https://docs.rs/neva/latest/neva/client/options/http/struct.HttpClient.html#method.with_auth):
 
 ```rust
-const ACCESS_TOKEN: &str = "eyJhbGci..."; // Ваш JWT Bearer токен
+const ACCESS_TOKEN: &str = "eyJhbGci..."; // Your JWT bearer token
 
 let mut client = Client::new()
     .with_options(|opt| opt
@@ -135,7 +134,7 @@ client.connect().await?;
 авторизуется и обновит токен, отталкиваясь от первого `401`.
 :::
 
-## Полный пример: HTTPS + Auth
+## Полный пример: HTTPS + Auth {#full-example-https--auth}
 
 ```rust
 use neva::prelude::*;
@@ -161,7 +160,7 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [MRTR-клиент](https://github.com/RomanEmreis/neva/tree/main/examples/mrtr/client) — цикл раундов от начала до конца
 * [HTTP-клиент (корневые каталоги)](https://github.com/RomanEmreis/neva/tree/main/examples/roots/client)

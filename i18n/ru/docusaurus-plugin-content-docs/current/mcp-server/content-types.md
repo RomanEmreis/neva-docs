@@ -6,11 +6,11 @@ sidebar_position: 16
 
 Обработчики инструментов и ресурсов MCP могут возвращать различные виды содержимого — не только обычный текст. На этой странице описаны все доступные типы содержимого и случаи их применения.
 
-## Типы ответов инструментов
+## Типы ответов инструментов {#tool-response-types}
 
 Обработчики инструментов могут возвращать любой тип, конвертируемый в [`CallToolResponse`](https://docs.rs/neva/latest/neva/types/tool/struct.CallToolResponse.html). Наиболее распространённые:
 
-### Текст
+### Текст {#text}
 
 Возврат `String` или `&str` из обработчика `#[tool]` автоматически создаёт текстовый ответ:
 
@@ -21,7 +21,7 @@ async fn greet(name: String) -> String {
 }
 ```
 
-### Структурированный JSON
+### Структурированный JSON {#structured-json}
 
 Для возврата сериализуемого типа в виде структурированного вывода оберните его в [`Json<T>`](https://docs.rs/neva/latest/neva/types/struct.Json.html) и используйте как возвращаемый тип:
 
@@ -49,7 +49,7 @@ async fn get_weather(city: String) -> Json<WeatherReport> {
 
 `Json<T>` автоматически преобразуется в `CallToolResponse` со структурированным содержимым. Также можно явно сконструировать с помощью `Json(value)` или вызвать `CallToolResponse::json(value)` при ручном формировании ответа.
 
-### Изображения
+### Изображения {#images}
 
 Возвращайте бинарные данные изображения с помощью [`Content::image()`](https://docs.rs/neva/latest/neva/types/struct.Content.html#method.image). Данные должны быть в формате base64:
 
@@ -58,7 +58,7 @@ use neva::prelude::*;
 
 #[tool(descr = "Returns a chart image")]
 async fn generate_chart(data: String) -> CallToolResponse {
-    let png_bytes = render_chart(&data); // ваша логика рендеринга
+    let png_bytes = render_chart(&data); // your rendering logic
 
     let image = Content::image(png_bytes)
         .with_mime("image/png");
@@ -69,14 +69,14 @@ async fn generate_chart(data: String) -> CallToolResponse {
 
 MIME-тип по умолчанию — `image/jpg`. Используйте `.with_mime()` для указания другого типа.
 
-### Аудио
+### Аудио {#audio}
 
 Возвращайте аудиоданные аналогичным образом, используя [`Content::audio()`](https://docs.rs/neva/latest/neva/types/struct.Content.html#method.audio):
 
 ```rust
 #[tool(descr = "Returns synthesized speech")]
 async fn synthesize(text: String) -> CallToolResponse {
-    let wav_bytes = text_to_speech(&text); // ваша TTS-логика
+    let wav_bytes = text_to_speech(&text); // your TTS logic
 
     let audio = Content::audio(wav_bytes)
         .with_mime("audio/wav");
@@ -87,7 +87,7 @@ async fn synthesize(text: String) -> CallToolResponse {
 
 MIME-тип по умолчанию — `audio/wav`.
 
-### Несколько элементов содержимого
+### Несколько элементов содержимого {#multiple-content-items}
 
 Используйте `CallToolResponse::array()` для возврата нескольких элементов содержимого в одном ответе:
 
@@ -103,7 +103,7 @@ async fn analyze(data: String) -> CallToolResponse {
 }
 ```
 
-### Ссылки на ресурсы
+### Ссылки на ресурсы {#resource-links}
 
 Ссылка на внешний ресурс без его встраивания:
 
@@ -119,7 +119,7 @@ async fn get_report_link(id: String) -> CallToolResponse {
 }
 ```
 
-### Встроенные ресурсы
+### Встроенные ресурсы {#embedded-resources}
 
 Встраивание ресурса непосредственно в ответ инструмента:
 
@@ -137,7 +137,7 @@ async fn get_report_inline(id: String) -> CallToolResponse {
 }
 ```
 
-### Ответы с ошибками
+### Ответы с ошибками {#error-responses}
 
 Сигнализируйте об ошибке на уровне инструмента, которую модель может прочитать и проанализировать. В отличие от ошибок Rust (прерывающих запрос), ошибки инструментов возвращаются как структурированное содержимое:
 
@@ -155,11 +155,11 @@ async fn fetch_record(id: String) -> CallToolResponse {
 
 ---
 
-## Типы содержимого ресурсов
+## Типы содержимого ресурсов {#resource-content-types}
 
 Обработчики ресурсов возвращают [`ResourceContents`](https://docs.rs/neva/latest/neva/types/resource/enum.ResourceContents.html), которое может быть текстом, JSON или бинарными данными.
 
-### Текст
+### Текст {#text-1}
 
 ```rust
 #[resource(uri = "note://{id}", title = "Read note")]
@@ -169,7 +169,7 @@ async fn get_note(uri: Uri, id: String) -> ResourceContents {
 }
 ```
 
-### JSON
+### JSON {#json}
 
 ```rust
 use serde_json::json;
@@ -181,7 +181,7 @@ async fn get_config(uri: Uri, key: String) -> ResourceContents {
 }
 ```
 
-### Бинарные данные (Blob)
+### Бинарные данные (Blob) {#binary-blob}
 
 ```rust
 #[resource(uri = "file://{path}", title = "Read file", mime = "application/octet-stream")]
@@ -193,7 +193,7 @@ async fn get_file(uri: Uri, path: String) -> ResourceContents {
 
 ---
 
-## Сокращённые возвращаемые типы
+## Сокращённые возвращаемые типы {#shorthand-return-types}
 
 Neva реализует `Into<CallToolResponse>` для многих распространённых типов, поэтому зачастую не нужно явно конструировать `CallToolResponse`:
 

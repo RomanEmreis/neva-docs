@@ -7,7 +7,7 @@ sidebar_position: 3
 В главе [Основы](/docs/mcp-client/basics#read-a-resource) мы научились читать ресурс.
 В этом разделе подробнее рассмотрим работу с ресурсами, предоставляемыми MCP-сервером.
 
-## Чтение ресурса
+## Чтение ресурса {#reading-a-resource}
 
 Для чтения ресурса используйте [`client.resources().read()`](https://docs.rs/neva/latest/neva/client/api/struct.Resources.html#method.read).
 Он принимает URI ресурса.
@@ -20,7 +20,7 @@ async fn main() -> Result<(), Error> {
     let mut client = Client::new()
         .with_options(|opt| opt
             .with_stdio(
-                "cargo",
+                "cargo", 
                 ["run", "--manifest-path", "./neva-mcp-server/Cargo.toml"]));
 
     client.connect().await?;
@@ -33,7 +33,7 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-## Содержимое
+## Содержимое {#contents}
 
 В приведённом выше примере [`read`](https://docs.rs/neva/latest/neva/client/api/struct.Resources.html#method.read) возвращает [`ReadResourceResult`](https://docs.rs/neva/latest/neva/types/resource/read_resource_result/struct.ReadResourceResult.html),
 содержащий [`Vec`](https://doc.rust-lang.org/std/vec/struct.Vec.html) из [`ResourceContents`](https://docs.rs/neva/latest/neva/types/resource/read_resource_result/enum.ResourceContents.html).
@@ -61,7 +61,7 @@ async fn main() -> Result<(), Error> {
 | [`client.resources().list_all()`](https://docs.rs/neva/latest/neva/client/api/struct.Resources.html#method.list_all) | Все страницы `resources/list` вместе |
 | [`client.resources().templates(cursor)`](https://docs.rs/neva/latest/neva/client/api/struct.Resources.html#method.templates) | Одну страницу `resources/templates/list` |
 
-## Подписка на обновления ресурсов
+## Подписка на обновления ресурсов {#subscribing-to-resource-updates}
 
 Изменения ресурсов несут два уведомления:
 `notifications/resources/list_changed` — когда меняется сам список (сервер
@@ -80,7 +80,7 @@ client.on_resource_changed(|n: Notification| async move {
     let params = n.params::<SubscribeRequestParams>()
         .expect("Expected SubscribeRequestParams");
 
-    println!("Resource '{}' has been updated", params.uri);
+    println!("Resource '{}' has been updated", params.uri); 
 });
 ```
 
@@ -110,10 +110,10 @@ subscription.cancel().await?;
 выше.
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/client) доступен здесь.
 
-### Дополнительные примеры
+### Дополнительные примеры {#additional-examples}
 
 * [Подписки (MCP 2026-07-28)](https://github.com/RomanEmreis/neva/tree/main/examples/subscriptions)
 * [Подписка на обновления ресурсов (легаси)](https://github.com/RomanEmreis/neva/tree/main/examples/subscription)

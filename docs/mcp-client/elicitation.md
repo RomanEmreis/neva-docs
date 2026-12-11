@@ -99,14 +99,14 @@ If you skip the [with_elicitation()](https://docs.rs/neva/latest/neva/client/opt
 ## Elicitation Completion
 
 :::warning Removed in MCP 2026-07-28
-There is no `notifications/elicitation/complete` any more — **answering the
-input request is the completion signal**, so
-`Client::on_elicitation_completed` and `ElicitationCompleteParams` no longer
-exist. URL elicitation also lost its `elicitationId`: with no
-server-initiated completion signal there is nothing to correlate.
+MCP 2026-07-28 has no `notifications/elicitation/complete`: **answering the
+input request is the completion signal**, so the default build has no
+`Client::on_elicitation_completed` or `ElicitationCompleteParams`. URL
+elicitation has no `elicitationId` either: with no server-initiated completion
+signal there is nothing to correlate.
 
-If you were using the notification for UI updates or audit logging, hook the
-handler itself instead — it runs exactly when the client answers.
+For UI updates or audit logging, hook the handler itself: it runs exactly when
+the client answers.
 
 These APIs come back under [`legacy-spec`](../legacy-spec.md).
 :::

@@ -12,16 +12,16 @@ sidebar_position: 3
 ```rust compile
 use neva::prelude::*;
 
-// Асинхронная: возвращает future, который сервер ожидает.
-#[tool(descr = "Здоровается, но не сразу")]
+// Asynchronous: returns a future the server awaits.
+#[tool(descr = "Greets a person, eventually")]
 async fn greet_later(name: String) -> String {
-    format!("Привет, {name}!")
+    format!("Hello, {name}!")
 }
 
-// Синхронная: возвращает само значение.
-#[tool(descr = "Здоровается")]
+// Synchronous: returns the value itself.
+#[tool(descr = "Greets a person")]
 fn greet(name: String) -> String {
-    format!("Привет, {name}!")
+    format!("Hello, {name}!")
 }
 
 #[tokio::main]
@@ -37,7 +37,7 @@ async fn main() {
 слоты аргументов и ответ в обоих случаях одинаковы, так что выбор касается
 только того, как выполняется тело.
 
-## Как выбрать форму
+## Как выбрать форму {#choosing-a-shape}
 
 Вопрос не в том, короткая ли функция, а в том, **что тело делает с потоком,
 который ему выдали**.
@@ -59,7 +59,7 @@ async fn main() {
 оно синхронное.
 :::
 
-## Где принимаются обе формы
+## Где принимаются обе формы {#where-the-two-shapes-are-accepted}
 
 Обе формы работают в любой точке регистрации, на обеих сторонах протокола:
 
@@ -80,11 +80,11 @@ async fn main() {
     let mut app = App::new()
         .with_options(|opt| opt.with_stdio());
 
-    // Синхронное замыкание — возвращает значение.
+    // Synchronous closure — returns the value.
     app.map_tool("add", |a: i32, b: i32| a + b)
         .with_arg_names(["a", "b"]);
 
-    // Асинхронное замыкание — возвращает future.
+    // Asynchronous closure — returns a future.
     app.map_tool("add_later", |a: i32, b: i32| async move { a + b })
         .with_arg_names(["a", "b"]);
 
@@ -97,7 +97,7 @@ async fn main() {
 поэтому оба вызова выше называют аргументы явно. См.
 [Имена аргументов](./tools#startup-validation).
 
-## `neva::blocking`
+## `neva::blocking` {#nevablocking}
 
 [`blocking`](https://docs.rs/neva/latest/neva/fn.blocking.html) оборачивает
 синхронный обработчик так, чтобы тот выполнялся на blocking-пуле Tokio, а не
@@ -125,7 +125,7 @@ async fn main() {
 выгружать — он и так уступает управление, — поэтому такой вызов отвергается
 на этапе компиляции.
 
-### Атрибут `blocking`
+### Атрибут `blocking` {#the-blocking-attribute}
 
 Каждый атрибутный макрос принимает флаг `blocking`, который применяет ту же
 обёртку за вас. Работает во всех восьми: `#[tool]`, `#[prompt]`,
@@ -135,7 +135,7 @@ async fn main() {
 ```rust compile
 use neva::prelude::*;
 
-#[tool(descr = "Читает текстовый файл", blocking)]
+#[tool(descr = "Reads a text file", blocking)]
 fn read_file(path: String) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
@@ -152,7 +152,7 @@ async fn main() {
 На `async fn` атрибут — **ошибка компиляции**, по той же причине, что и
 функциональная форма: выгружать с рантайма нечего.
 
-### Две особенности, о которых стоит знать
+### Две особенности, о которых стоит знать {#two-semantics-worth-knowing}
 
 * **Паника пробрасывается**, а не проглатывается. Паника внутри обработчика
   попадает в ожидающую задачу ровно так же, как если бы обработчик выполнился
@@ -162,7 +162,7 @@ async fn main() {
   прервать снаружи, поэтому обработчику, который должен уметь остановиться
   раньше, нужен собственный флаг.
 
-## Ошибки работают так же
+## Ошибки работают так же {#errors-work-the-same-way}
 
 Синхронный обработчик возвращает `Result` ровно так же, как асинхронный, и
 модель ошибок не меняется: у инструмента `Err` становится *ошибкой
@@ -173,10 +173,10 @@ async fn main() {
 ```rust compile
 use neva::prelude::*;
 
-#[tool(descr = "Делит два числа")]
+#[tool(descr = "Divides two numbers")]
 fn divide(a: f64, b: f64) -> Result<f64, Error> {
     if b == 0.0 {
-        return Err(Error::new(ErrorCode::InvalidParams, "деление на ноль"));
+        return Err(Error::new(ErrorCode::InvalidParams, "division by zero"));
     }
     Ok(a / b)
 }
@@ -190,7 +190,7 @@ async fn main() {
 }
 ```
 
-## `neva::marker` — форма как тип {#nevamarker}
+## `neva::marker` — форма как тип {#nevamarker--the-shape-as-a-type}
 
 Две формы невозможно различить через `where`-условие: реализации для них
 пересеклись бы, а когерентность это запрещает. Поэтому форма едет
@@ -215,7 +215,7 @@ pub trait ToolHandler<Args, M = marker::Async>: HandlerFn<Args, M> { … }
 `app.map_tool::<_, _, (String,), _>("greet", greet)`. Тем, кто оставляет работу
 выводу типов — а так их обычно и пишут, — не нужно ничего.
 
-## Что дальше
+## Что дальше {#whats-next}
 
 * [Инструменты](./tools) — схемы, имена аргументов, типы содержимого
 * [Обработка ошибок](./error-handling) — что значит `Err` для каждого вида обработчика

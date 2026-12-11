@@ -16,7 +16,7 @@ the next release.
 
 ```toml
 [dependencies]
-neva = { version = "...", features = ["server-macros", "registry"] }
+neva = { version = "0.10", features = ["server-macros", "registry"] }
 ```
 
 `registry` is part of [`server-full`](../features#presets). It adds types and a

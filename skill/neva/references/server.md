@@ -754,6 +754,10 @@ What reaches the caller:
 * **After `next`**, the caller gets the handler's reply; a different
   `Response` returned afterwards is **not** sent. Do not try to rewrite a
   reply in middleware.
+* **What `next(ctx).await` returns** is not that reply: once the request is
+  answered it is a placeholder, the request's id and a `null` result (0.10;
+  on 0.9 and earlier it was the reply). Read what the middleware needs from
+  the request before calling `next`, never from the returned `Response`.
 * **A timeout around `next`** that fires before the reply is out sends the
   middleware's own answer instead.
 * A notification gets no reply either way.
@@ -931,6 +935,66 @@ result first. Shutdown is two-phase for that reason — see `http.md` for
 `App::with_shutdown()` and `with_shutdown_drain(..)`. `App::run` waits for the
 transport writers to put those results on the wire before returning, so the
 result survives a runtime dropped right after.
+
+## Testing
+
+`neva::testing::TestClient` (feature `testing`, 0.10) runs an `App` on a task
+of the test and connects a `Client` to it over an in-memory pipe carrying the
+stdio framing: no process, no port. Put the feature in `[dev-dependencies]`
+and build the app in a function `main` and the tests share:
+
+```toml
+[dev-dependencies]
+neva = { version = "0.10", features = ["server-full", "testing"] }
+```
+
+<!-- snippet: features="server-full testing" -->
+```rust
+use neva::prelude::*;
+
+#[tool(descr = "Adds two numbers")]
+fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+fn app() -> App {
+    App::new().with_options(|opt| opt.with_stdio().with_name("calc").with_version("1.0.0"))
+}
+
+#[tokio::main]
+async fn main() {
+    app().run().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neva::testing::TestClient;
+
+    #[tokio::test]
+    async fn adds() {
+        let client = TestClient::connect(app()).await.unwrap();
+        let result = client.tools().call("add", [("a", 2), ("b", 3)]).await.unwrap();
+        assert_eq!(result.content[0].as_text().unwrap().text, "5");
+        client.shutdown().await.unwrap();
+    }
+}
+```
+
+* `TestClient` derefs to `Client`: `tools()`, `resources()`, `prompts()`,
+  `listen(..)`, `server_instructions()` all work. The app's own transport is
+  replaced.
+* A tool error is `Ok` with `is_error`; a refused request is `Err` with the
+  server's code. A handler panic is `Err(InternalError)`: assert on it.
+* A tool that elicits, samples or lists roots needs a client handler:
+  configure a `Client` (`map_elicitation`, …) and pass it to
+  `TestClient::connect_with(app, client)`.
+* `client.shutdown().await` stops the server, answering `listen` streams
+  first; `shutdown_handle().shutdown()` stops only the server, and later calls
+  fail after the client's request timeout.
+* With the macros, every `#[tool]` linked into the test binary is registered.
+* Not covered: HTTP headers, `Origin`, OAuth, the dual-mode fallback over
+  HTTP, and request-scoped log/progress notifications (they go to stdout).
 
 ## Access control
 

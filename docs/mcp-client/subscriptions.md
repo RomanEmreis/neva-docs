@@ -78,7 +78,7 @@ for, and an omitted field means exactly "not subscribed":
 [progress](../mcp-server/progress) need no subscription — they stay
 request-scoped and ride the response stream of the request that triggered
 them. `notifications/tasks` *is* a subscription category in the spec, but not
-in neva's filter yet, so [task status](./tasks) is still learned by polling
+in neva's filter, so [task status](./tasks) is learned by polling
 `tasks/get`.
 
 ## Handlers come first — and after `connect()`
@@ -87,8 +87,10 @@ Notifications delivered on the stream are dispatched to the ordinary handlers
 registered with
 [`Client::subscribe`](https://docs.rs/neva/latest/neva/client/struct.Client.html#method.subscribe)
 and its helpers (`on_tools_changed`, `on_prompts_changed`,
-`on_resources_changed`, `on_resource_changed`). **Existing client code needs
-no change** — this is why neva has no per-subscription stream to iterate.
+`on_resources_changed`, `on_resource_changed`), which is why neva has no
+per-subscription stream to iterate. They run one at a time, in the order the
+notifications arrived, and never hold up the answers to the client's calls;
+see [Notifications and Server Requests](./basics#notifications-and-server-requests).
 
 Two ordering rules follow from that:
 

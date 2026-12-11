@@ -6,7 +6,7 @@ sidebar_position: 9
 
 Клиенты Neva поддерживают **долгосрочные задачи** — расширенный способ асинхронного вызова инструментов с опциональной отменой по TTL и управлением жизненным циклом.
 
-## Включение задач на клиенте
+## Включение задач на клиенте {#enabling-tasks-on-the-client}
 
 Используйте [`with_tasks()`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_tasks) для включения поддержки задач:
 
@@ -39,7 +39,7 @@ async fn main() -> Result<(), Error> {
 клиента. См. [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Вызов инструмента как задачи
+## Вызов инструмента как задачи {#calling-a-tool-as-a-task}
 
 Используйте [`client.tools().as_task()`](https://docs.rs/neva/latest/neva/client/api/struct.Tools.html#method.as_task) для получения строителя задачи, затем вызовите через него инструмент методом [`call()`](https://docs.rs/neva/latest/neva/client/task/struct.TaskBuilder.html#method.call) — он выполнится асинхронно, как управляемая задача.
 Это необходимо при вызове инструмента с `task_support = "required"` на стороне сервера (см. [руководство по задачам сервера](/docs/mcp-server/tasks)).
@@ -53,12 +53,12 @@ let result = client
 println!("{:?}", result);
 ```
 
-### С TTL
+### С TTL {#with-a-ttl}
 
 Цепочечно вызовите [`with_ttl()`](https://docs.rs/neva/latest/neva/client/task/struct.TaskBuilder.html#method.with_ttl) (в миллисекундах) для автоматической отмены задачи при превышении указанного лимита времени:
 
 ```rust
-let ttl = 10_000; // 10 секунд
+let ttl = 10_000; // 10 seconds
 let result = client
     .tools()
     .as_task()
@@ -68,7 +68,7 @@ let result = client
 
 Если TTL истекает до завершения инструмента, задача отменяется и возвращается соответствующая ошибка.
 
-### С аргументами
+### С аргументами {#with-arguments}
 
 Передавайте аргументы так же, как в [`client.tools().call()`](https://docs.rs/neva/latest/neva/client/api/struct.Tools.html#method.call):
 
@@ -80,7 +80,7 @@ let result = client
     .call("generate_weather_report", args).await;
 ```
 
-## Опрос задачи
+## Опрос задачи {#polling-a-task}
 
 `tasks/get` — единственный метод опроса. Он возвращает `DetailedTask`:
 статус и, в зависимости от него, незакрытые `inputRequests`, финальный
@@ -124,7 +124,7 @@ tasks.cancel("task-1").await?;
 через `tasks/get`**.
 :::
 
-## Обработка получения данных в задачах
+## Обработка получения данных в задачах {#handling-elicitation-in-tasks}
 
 Инструменты с поддержкой задач могут запросить ввод в процессе выполнения.
 Зарегистрируйте обработчик [получения данных](/docs/mcp-client/elicitation)
@@ -149,6 +149,6 @@ MCP 2026-07-28 убрал серверный push-запрос `sampling/createM
 другая приостанавливается.
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/tasks) доступен здесь.

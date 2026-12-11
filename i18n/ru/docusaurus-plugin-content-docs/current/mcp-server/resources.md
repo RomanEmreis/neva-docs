@@ -21,7 +21,7 @@ use neva::prelude::*;
     }"#
 )]
 async fn get_res(uri: Uri, name: String) -> ResourceContents {
-    let data = "some file contents"; // Читаем ресурс из источника
+    let data = "some file contents"; // Read a resource from some source
 
     ResourceContents::new(uri)
         .with_title(name)
@@ -34,7 +34,7 @@ async fn get_res(uri: Uri, name: String) -> ResourceContents {
 use neva::prelude::*;
 
 async fn get_res(uri: Uri, name: String) -> ResourceContents {
-    let data = "some file contents"; // Читаем ресурс из источника
+    let data = "some file contents"; // Read a resource from some source
 
     ResourceContents::new(uri)
         .with_title(name)
@@ -48,9 +48,9 @@ async fn main() {
             .with_stdio()
             .with_name("Sample MCP Server")
             .with_version("1.0.0"));
-
+            
     mcp_server
-        .map_resource("res://{name}", "get_res", hello)
+        .map_resource("res://{name}", "get_res", get_res)
         .with_description("Some details about resource")
         .with_title("Read resource")
         .with_mime("application/octet-stream")
@@ -77,7 +77,7 @@ Tokio вместо того, чтобы удерживать воркер ран
 
 Метод [`map_resource()`](https://docs.rs/neva/latest/neva/app/struct.App.html#method.map_resource) регистрирует обработчик шаблона ресурса под указанным именем и возвращает изменяемую ссылку на зарегистрированный [шаблон ресурса](https://docs.rs/neva/latest/neva/types/resource/template/struct.ResourceTemplate.html).
 
-## Содержимое
+## Содержимое {#contents}
 
 Существует несколько способов вернуть результат ресурса.
 Наиболее удобный — использование перечисления [`ResourceContents`](https://docs.rs/neva/latest/neva/types/resource/read_resource_result/enum.ResourceContents.html):
@@ -106,7 +106,7 @@ let resource = ResourceContents::new("res://text")
 Можно также вернуть массив или [`Vec`](https://doc.rust-lang.org/std/vec/struct.Vec.html) из [`ResourceContents`](https://docs.rs/neva/latest/neva/types/resource/read_resource_result/enum.ResourceContents.html).
 Все они автоматически преобразуются в [`ReadResourceResult`](https://docs.rs/neva/latest/neva/types/resource/read_resource_result/struct.ReadResourceResult.html).
 
-## Статические ресурсы
+## Статические ресурсы {#static-resources}
 
 Выше рассматривались динамические ресурсы, однако можно также определить обработчик статического ресурса, например:
 
@@ -123,7 +123,7 @@ let mut mcp_server = App::new()
         .with_stdio()
         .with_name("Sample MCP Server")
         .with_version("1.0.0"));
-
+        
 mcp_server
     .add_resource("res://static_resource", "Some static resource");
 
@@ -146,7 +146,7 @@ app.add_ui_resource("ui://clock/app.html", "clock", "<!doctype html>…")
 По умолчанию ресурсы `ui://` **не попадают** в `resources/list` — хост находит их
 через метаданные инструмента, а не просмотром списка. См. [MCP Apps](./apps).
 
-## Обработка `list_resources`
+## Обработка `list_resources` {#handling-list_resources}
 
 С помощью атрибутного макроса [`#[resources]`](https://docs.rs/neva/latest/neva/attr.resources.html) можно переопределить функцию, предоставляющую список ресурсов, и при необходимости реализовать пагинацию:
 
@@ -155,7 +155,7 @@ use neva::prelude::*;
 
 #[resources]
 async fn list_resources(_: ListResourcesRequestParams) -> Vec<Resource> {
-    // Читаем список ресурсов из источника
+    // Read a list of resources from some source
     let resources = vec![
         Resource::new("res://res1", "resource 1")
             .with_descr("A test resource 1")
@@ -176,9 +176,9 @@ let mut mcp_server = App::new()
         .with_stdio()
         .with_name("Sample MCP Server")
         .with_version("1.0.0"));
-
+        
 mcp_server.map_resources(|_: ListResourcesRequestParams| async {
-    // Читаем список ресурсов из источника
+    // Read a list of resources from some source
     let resources = vec![
         Resource::new("res://res1", "resource 1")
             .with_descr("A test resource 1")
@@ -193,7 +193,7 @@ mcp_server.map_resources(|_: ListResourcesRequestParams| async {
 mcp_server.run().await;
 ```
 
-## Обновление ресурсов
+## Обновление ресурсов {#resource-updates}
 
 Помимо [чтения ресурсов](/docs/mcp-server/tools#mcp-context), [инструменты MCP-сервера](https://modelcontextprotocol.io/specification/draft/server/tools) также могут добавлять, обновлять или удалять их через
 [`ctx.resources()`](https://docs.rs/neva/latest/neva/app/context/api/struct.Resources.html):
@@ -201,24 +201,24 @@ mcp_server.run().await;
 ```rust
 use neva::prelude::*;
 
-/// Добавление нового ресурса
+/// Adding a new resource
 #[tool]
 async fn add_resource(ctx: Context, uri: Uri) -> Result<(), Error> {
-    let resource = Resource::from(uri); // Создаём новый ресурс
+    let resource = Resource::from(uri); // Create a new resource
     ctx.resources().add(resource).await
 }
 
-/// Удаление ресурса
+/// Removing a resource
 #[tool]
 async fn remove_resource(ctx: Context, uri: Uri) -> Result<(), Error> {
     ctx.resources().remove(uri).await?;
     Ok(())
 }
 
-/// Обновление существующего ресурса
+/// Updating an existing resource
 #[tool]
 async fn update_resource(ctx: Context, uri: Uri) -> Result<(), Error> {
-    // Читаем и обновляем ресурс с указанным URI
+    // Read and update the resource with the given URI
     // ...
 
     ctx.resources().notify_updated(uri).await
@@ -245,7 +245,7 @@ App::new()
 используйте
 [`ctx.resources().is_subscribed(&uri)`](https://docs.rs/neva/latest/neva/app/context/api/struct.Resources.html#method.is_subscribed) —
 но не для того, чтобы решить, слать ли уведомление: он **знает только про свой
-узел**, и при [шине уведомлений](./subscriptions#запуск-нескольких-экземпляров)
+узел**, и при [шине уведомлений](./subscriptions#running-more-than-one-instance)
 подписчик на другом экземпляре может ждать ровно то, что этот пропустит.
 Поэтому `notify_updated` предпроверку не делает и публикует безусловно,
 оставляя маршрутизацию фильтрам подписок.
@@ -258,10 +258,10 @@ App::new()
 [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/server) доступен здесь.
 
-### Дополнительные примеры
+### Дополнительные примеры {#additional-examples}
 
 * [Обработка больших ресурсов](https://github.com/RomanEmreis/neva/tree/main/examples/large_resources_server)
 * [Пагинация](https://github.com/RomanEmreis/neva/tree/main/examples/pagination)

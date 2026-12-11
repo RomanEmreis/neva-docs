@@ -10,11 +10,11 @@ Neva включает встроенный контейнер внедрения
 DI входит в пресет `server-full`. При использовании пользовательского набора компонентов добавьте компонент `di` явно:
 
 ```toml
-neva = { version = "...", features = ["server-macros", "di"] }
+neva = { version = "0.10", features = ["server-macros", "di"] }
 ```
 :::
 
-## Жизненные циклы сервисов
+## Жизненные циклы сервисов {#service-lifetimes}
 
 Neva поддерживает три жизненных цикла сервисов, управляющих тем, как и когда создаются экземпляры:
 
@@ -26,11 +26,11 @@ Neva поддерживает три жизненных цикла сервис�
 
 Выбирайте **singleton** для stateless или потокобезопасных сервисов (например, HTTP-клиент или конфигурация только для чтения). Выбирайте **scoped**, когда сервис должен быть общим в рамках одного запроса, но изолированным от других (например, транзакция базы данных). Выбирайте **transient**, когда всегда нужен новый экземпляр.
 
-## Регистрация сервисов
+## Регистрация сервисов {#registering-services}
 
 Сервисы регистрируются в `App` при настройке, до вызова `.run()`.
 
-### Singleton
+### Singleton {#singleton}
 
 Передайте уже созданный экземпляр:
 
@@ -56,7 +56,7 @@ async fn main() {
 
 `T` должен реализовывать `Send + Sync + 'static`. `Clone` необходим для прямого извлечения значения; для совместного использования по указателю используйте `Dc<T>` (описано ниже).
 
-### Scoped — через трейт `Inject`
+### Scoped — через трейт `Inject` {#scoped--via-inject-trait}
 
 Реализуйте трейт [`Inject`](https://docs.rs/volga-di/latest/volga_di/trait.Inject.html), чтобы описать, как сервис создаётся из контейнера. Контейнер вызывает это один раз на область видимости запроса.
 
@@ -81,7 +81,7 @@ App::new()
     .await;
 ```
 
-### Scoped — через фабрику
+### Scoped — через фабрику {#scoped--via-factory}
 
 Когда конструирование простое или не хочется реализовывать `Inject`, передайте замыкание:
 
@@ -92,7 +92,7 @@ App::new()
     .await;
 ```
 
-### Scoped — через `Default`
+### Scoped — через `Default` {#scoped--via-default}
 
 Если ваш тип реализует `Default`, используйте сокращённую форму:
 
@@ -108,20 +108,20 @@ App::new()
     .await;
 ```
 
-### Transient — через `Inject`, фабрику или `Default`
+### Transient — через `Inject`, фабрику или `Default` {#transient--via-inject-factory-or-default}
 
 Варианты transient аналогичны scoped. Единственное отличие: фабрика (или `Inject::inject`, или `Default::default`) вызывается каждый раз при разрешении типа, а не один раз на область видимости:
 
 ```rust
 App::new()
-    .add_transient::<MyService>()                    // через Inject
-    .add_transient_factory(|| MyService::new())      // через замыкание
-    .add_transient_default::<MyService>()            // через Default
+    .add_transient::<MyService>()           // via Inject
+    .add_transient_factory(|| MyService::new())  // via closure
+    .add_transient_default::<MyService>()   // via Default
     .run()
     .await;
 ```
 
-## Извлечение сервисов в обработчиках
+## Извлечение сервисов в обработчиках {#extracting-services-in-handlers}
 
 Используйте `Dc<T>` как параметр функции для получения сервиса в любом обработчике инструмента, ресурса или промпта. `Dc` (Dependency Container) оборачивает разрешённый экземпляр в `Arc` и реализует `Deref`, поэтому его можно использовать как обычную ссылку.
 
@@ -153,21 +153,21 @@ async fn main() {
 `Dc<T>` работает со всеми типами обработчиков:
 
 ```rust
-// В обработчике ресурса
+// In a resource handler
 #[resource(uri = "data://{id}", title = "Fetch data")]
 async fn fetch_data(db: Dc<Database>, uri: Uri, id: String) -> ResourceContents {
     let row = db.get(&id).await?;
     ResourceContents::new(uri).with_text(row)
 }
 
-// В обработчике промпта
+// In a prompt handler
 #[prompt(descr = "Generate a prompt using config")]
 async fn my_prompt(config: Dc<AppConfig>, topic: String) -> PromptMessage {
     PromptMessage::user().with(format!("{}: {topic}", config.greeting))
 }
 ```
 
-### Получение значения в собственность
+### Получение значения в собственность {#getting-an-owned-value}
 
 Если нужен `T` во владение, а не общая ссылка, вызовите `.cloned()` на `Dc<T>`:
 
@@ -179,7 +179,7 @@ async fn describe(config: Dc<AppConfig>) -> String {
 }
 ```
 
-## Извлечение сервисов в промежуточных обработчиках
+## Извлечение сервисов в промежуточных обработчиках {#extracting-services-in-middleware}
 
 Внутри промежуточного обработчика используйте `ctx.resolve::<T>()` для получения клонированного значения или `ctx.resolve_shared::<T>()` для `Arc<T>`:
 
@@ -188,7 +188,7 @@ use neva::prelude::*;
 
 async fn auth_middleware(ctx: MwContext, next: Next) -> Response {
     let config = ctx.resolve_shared::<AppConfig>()?;
-    // Использование config для проверки аутентификации, логирования и т.д.
+    // Use config for auth checks, logging, etc.
     next(ctx).await
 }
 ```
@@ -197,7 +197,7 @@ async fn auth_middleware(ctx: MwContext, next: Next) -> Response {
 `resolve` и `resolve_shared` доступны только при включённом компоненте `di`.
 :::
 
-## Трейт `Inject`
+## Трейт `Inject` {#the-inject-trait}
 
 `Inject` даёт типу возможность извлекать свои собственные зависимости из контейнера — полезно, когда сервис сам зависит от других зарегистрированных сервисов:
 
@@ -219,12 +219,12 @@ impl Inject for EmailService {
 
 При вызове `add_scoped::<EmailService>()` Neva будет вызывать `EmailService::inject(container)` в начале каждой области видимости запроса.
 
-## Полный пример
+## Полный пример {#full-example}
 
 ```rust
 use neva::prelude::*;
 
-// --- Сервисы ---
+// --- Services ---
 
 #[derive(Clone)]
 struct AppConfig {
@@ -249,14 +249,14 @@ impl Inject for ApiClient {
     }
 }
 
-// --- Обработчики ---
+// --- Handlers ---
 
 #[tool(descr = "Fetches data from the upstream API")]
 async fn fetch_data(client: Dc<ApiClient>, path: String) -> String {
     client.fetch(&path).await
 }
 
-// --- Главная функция ---
+// --- Main ---
 
 #[tokio::main]
 async fn main() {
@@ -267,8 +267,8 @@ async fn main() {
             .with_stdio()
             .with_name("API MCP server")
             .with_version("1.0.0"))
-        .add_singleton(config)        // общий, заранее созданный
-        .add_scoped::<ApiClient>()    // создаётся один раз на запрос через Inject
+        .add_singleton(config)   // shared, pre-built
+        .add_scoped::<ApiClient>() // rebuilt once per request using Inject
         .run()
         .await;
 }

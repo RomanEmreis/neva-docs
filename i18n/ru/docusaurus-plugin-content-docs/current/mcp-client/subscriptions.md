@@ -14,9 +14,9 @@ RPC-методов `resources/subscribe` / `resources/unsubscribe`. Подпис
 конкретный ресурс никуда не делась: она стала URI внутри фильтра,
 привязанным к тому потоку, который её несёт.
 
-## Открытие подписки
+## Открытие подписки {#opening-a-subscription}
 
-```rust
+```rust compile
 use neva::prelude::*;
 use neva::types::notification::Notification;
 use std::time::Duration;
@@ -30,7 +30,7 @@ async fn main() -> Result<(), Error> {
 
     client.connect().await?;
 
-    // Сначала регистрируем обработчики — именно их питает поток.
+    // Register the handlers first — they are what the stream feeds.
     client.on_tools_changed(|_: Notification| async {
         println!("the tool list changed — time to re-list");
     });
@@ -41,14 +41,14 @@ async fn main() -> Result<(), Error> {
         println!("resource '{}' has been updated", params.uri);
     });
 
-    // Один поток, два типа уведомлений.
+    // One stream, two notification types.
     let mut subscription = client
         .listen(SubscriptionFilter::new()
             .with_tools_changed()
             .with_resource("res://config"))
         .await?;
 
-    // ... работа ...
+    // ... work ...
 
     subscription.cancel().await?;
     println!("subscription ended: {:?}", subscription.closed().await);
@@ -61,7 +61,7 @@ async fn main() -> Result<(), Error> {
 возвращает управление только после того, как сервер **подтвердил** подписку,
 поэтому полученный `Subscription` — это уже живой поток.
 
-## Фильтр
+## Фильтр {#the-filter}
 
 [`SubscriptionFilter`](https://docs.rs/neva/latest/neva/types/subscription/struct.SubscriptionFilter.html)
 — набор явных согласий: сервер не имеет права доставлять категорию, о которой
@@ -78,18 +78,20 @@ async fn main() -> Result<(), Error> {
 [прогресс](../mcp-server/progress) подписки не требуют — они остаются в
 области запроса и идут по потоку ответа того запроса, который их породил.
 `notifications/tasks` в спецификации *является* категорией подписки, но в
-фильтре neva его пока нет, поэтому [статус задачи](./tasks) по-прежнему
-узнают опросом `tasks/get`.
+фильтре neva его нет, поэтому [статус задачи](./tasks) узнают опросом
+`tasks/get`.
 
-## Обработчики — сначала, и после `connect()`
+## Обработчики — сначала, и после `connect()` {#handlers-come-first--and-after-connect}
 
 Уведомления, пришедшие по потоку, направляются в обычные обработчики,
 зарегистрированные через
 [`Client::subscribe`](https://docs.rs/neva/latest/neva/client/struct.Client.html#method.subscribe)
 и его помощники (`on_tools_changed`, `on_prompts_changed`,
-`on_resources_changed`, `on_resource_changed`). **Существующий клиентский код
-менять не нужно** — именно поэтому в neva нет отдельного потока на каждую
-подписку, который пришлось бы читать.
+`on_resources_changed`, `on_resource_changed`) — именно поэтому в neva нет
+отдельного потока на каждую подписку, который пришлось бы читать. Они
+выполняются по одному, в порядке прихода уведомлений, и никогда не задерживают
+ответы на вызовы клиента; см.
+[Уведомления и запросы сервера](./basics#notifications-and-server-requests).
 
 Отсюда два правила порядка:
 
@@ -99,7 +101,7 @@ async fn main() -> Result<(), Error> {
 * Регистрируйте их **до `listen()`**. Подтверждение — первое сообщение в
   потоке, и уведомления могут пойти сразу за ним.
 
-## Сервер может сузить ваш фильтр
+## Сервер может сузить ваш фильтр {#the-server-may-narrow-your-filter}
 
 Принятый фильтр — это запрошенный, пересечённый с тем, что сервер реально
 объявляет. Категория, которую сервер не объявил, **исключается из
@@ -117,7 +119,7 @@ if !subscription.is_fully_honored() {
 Подтверждение *шире* запроса — нарушение протокола: `listen` отклоняет его с
 `InvalidRequest`, и подписка не устанавливается.
 
-## Дескриптор `Subscription`
+## Дескриптор `Subscription` {#the-subscription-handle}
 
 Дескриптор отвечает за **жизненный цикл** потока, а не за его содержимое:
 
@@ -130,7 +132,7 @@ if !subscription.is_fully_honored() {
 | [`cancel()`](https://docs.rs/neva/latest/neva/client/struct.Subscription.html#method.cancel) | Завершает подписку |
 | [`closed()`](https://docs.rs/neva/latest/neva/client/struct.Subscription.html#method.closed) | Дожидается завершения и сообщает, как оно произошло |
 
-## Как завершается подписка
+## Как завершается подписка {#how-a-subscription-ends}
 
 [`closed()`](https://docs.rs/neva/latest/neva/client/struct.Subscription.html#method.closed)
 разрешается в
@@ -163,7 +165,7 @@ if !subscription.is_fully_honored() {
 и его никто не ждёт.
 :::
 
-## Каждое сообщение несёт идентификатор подписки
+## Каждое сообщение несёт идентификатор подписки {#every-message-carries-the-subscription-id}
 
 Каждое сообщение потока — подтверждение, любое уведомление, финальный
 результат — несёт `_meta["io.modelcontextprotocol/subscriptionId"]`. Именно
@@ -173,7 +175,7 @@ if !subscription.is_fully_honored() {
 подтверждения, отбрасывается, а не передаётся обработчикам, которые ничего не
 знают о подписках.
 
-## Транспорты
+## Транспорты {#transports}
 
 | Транспорт | Как устроен поток |
 |---|---|
@@ -188,7 +190,7 @@ if !subscription.is_fully_honored() {
 `Client::listen`.
 :::
 
-## Переход с `resources/subscribe`
+## Переход с `resources/subscribe` {#migrating-from-resourcessubscribe}
 
 Спецификация не удаляет `resources/subscribe` и `resources/unsubscribe`, а
 сворачивает их в `resourceSubscriptions`. На клиенте старые методы остаются
@@ -196,12 +198,12 @@ if !subscription.is_fully_honored() {
 на узле 2026-07-28 отвечают `MethodNotFound`:
 
 ```rust
-// Было (легаси)
+// Before (legacy)
 client.resources().subscribe("res://some-resource").await?;
 // ...
 client.resources().unsubscribe("res://some-resource").await?;
 
-// Стало (MCP 2026-07-28)
+// After (MCP 2026-07-28)
 let mut subscription = client
     .listen(SubscriptionFilter::new().with_resource("res://some-resource"))
     .await?;
@@ -214,7 +216,7 @@ subscription.cancel().await?;
 флагом [`legacy-spec`](../legacy-spec), потому что подпиской теперь владеет
 клиент. См. [Сервер → Подписки](../mcp-server/subscriptions).
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [`examples/subscriptions`](https://github.com/RomanEmreis/neva/tree/main/examples/subscriptions)
   — сервер и клиент по HTTP

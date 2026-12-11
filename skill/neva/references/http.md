@@ -89,7 +89,7 @@ async fn main() {
 
 | Method | Purpose |
 |---|---|
-| `set_decoding_key()` | HMAC secret (`HS256`/`HS384`/`HS512`) |
+| `set_decoding_key()` | HMAC secret (`HS256`/`HS384`/`HS512`). An **empty** secret fails the server start (0.10) |
 | `with_decoding_key()` | Any `neva::auth::DecodingKey` — HMAC, or an RSA / EC / Ed25519 **public** key from PEM or a JWK (0.8.0) |
 | `with_alg()` | Accepted algorithms. The first call **replaces** the default `HS256` (0.8.0; it added on 0.7) |
 | `with_aud()` | Accepted audiences |
@@ -625,7 +625,7 @@ axum, hyper, actix-web or your own adapter, implement `HttpEngine` and wire
 it in:
 
 ```toml
-neva = { version = "0.8", features = ["server-macros", "http-server", "tracing", "di", "tasks"] }
+neva = { version = "0.10", features = ["server-macros", "http-server", "tracing", "di", "tasks"] }
 axum = "0.8"
 ```
 
@@ -903,16 +903,19 @@ Minimal builds worth knowing:
 
 ```toml
 # stdio-only server, macros, no HTTP
-neva = { version = "0.8", features = ["server-macros", "tracing"] }
+neva = { version = "0.10", features = ["server-macros", "tracing"] }
 
 # lightweight HTTP client
-neva = { version = "0.8", features = ["http-client"] }
+neva = { version = "0.10", features = ["http-client"] }
 
 # a server that is also a client (agent pattern)
-neva = { version = "0.8", features = ["server-full", "http-client"] }
+neva = { version = "0.10", features = ["server-full", "http-client"] }
 ```
 
 ## Testing a server
+
+From Rust, `neva::testing::TestClient` (feature `testing`) runs the app in the
+test over an in-memory pipe; see `server.md` → Testing. By hand:
 
 ```bash
 npx @modelcontextprotocol/inspector cargo run     # stdio

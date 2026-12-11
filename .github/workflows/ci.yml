@@ -28,6 +28,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # What the build lets through: unparsed admonitions, translations whose
+      # heading IDs or Rust code drifted from the English pages.
+      - run: python3 ci/check-site.py
+
+  # The rules in CONTRIBUTING.md a script can check: one neva version, no
+  # version history in the guides, the same pages in both locales, and the
+  # tutorial's pieces taken from its listings.
+  rules:
+    name: Docs rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ci/check-docs.py
 
   # Compiles the doc snippets marked `compile` / `compile-fragment`, and every
   # snippet in the Agent Skill, against the published neva crate. See
@@ -37,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # bump alongside the version the docs describe
-      NEVA_VERSION: "0.8.2"
+      NEVA_VERSION: "0.10"
       # The generated crates live in a temp dir outside the repo, so point
       # cargo at a fixed path we can actually cache.
       CARGO_TARGET_DIR: ${{ github.workspace }}/.snippet-target

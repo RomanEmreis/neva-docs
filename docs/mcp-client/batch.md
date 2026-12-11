@@ -50,9 +50,9 @@ async fn main() -> Result<(), Error> {
 | `.get_prompt(name, args)` | `client.prompts().get(name, args)` |
 | `.notify(method, params)` | fire-and-forget notification |
 
-:::warning `ping` is gone
-MCP 2026-07-28 removed the `ping` method, so `BatchBuilder::ping` and
-`Client::ping` no longer exist. Use a
+:::warning No `ping`
+MCP 2026-07-28 has no `ping` method, so the default build has no
+`BatchBuilder::ping` or `Client::ping`. Use a
 [custom handler](../mcp-server/basics#custom-handlers) under your own method
 name if you need a liveness probe. They come back under
 [`legacy-spec`](../legacy-spec.md).

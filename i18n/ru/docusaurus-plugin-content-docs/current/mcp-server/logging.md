@@ -6,10 +6,10 @@ sidebar_position: 10
 
 Neva интегрируется с экосистемой [`tracing`](https://docs.rs/tracing) для Rust, обеспечивая структурированные журнальные сообщения. Когда клиент их запрашивает, эти сообщения пересылаются ему в виде **MCP-уведомлений журнала** (`notifications/message`).
 
-## Логирование действует в области запроса
+## Логирование действует в области запроса {#logging-is-request-scoped}
 
-MCP 2026-07-28 удалил рукопожатие `logging/setLevel`. Договариваться о
-глобальном уровне логирования больше не нужно — вместо этого **каждый запрос
+MCP 2026-07-28 удалил рукопожатие `logging/setLevel`. Глобального уровня
+логирования, о котором надо договариваться, нет: **каждый запрос
 подписывается сам**, передавая желаемую минимальную серьёзность в
 `_meta["io.modelcontextprotocol/logLevel"]`.
 
@@ -27,7 +27,7 @@ MCP 2026-07-28 удалил рукопожатие `logging/setLevel`. Дого�
 нет. См. [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Настройка
+## Настройка {#setup}
 
 Добавьте слой уведомлений neva в реестр `tracing_subscriber`. Ни ручка
 перезагрузки, ни регистрация через `with_logging()` не нужны — слой сам
@@ -41,7 +41,7 @@ use tracing_subscriber::prelude::*;
 #[tokio::main]
 async fn main() {
     tracing_subscriber::registry()
-        .with(notification::fmt::layer()) // Направляем логи запросившему клиенту
+        .with(notification::fmt::layer()) // Route logs to the requesting client
         .init();
 
     App::new()
@@ -85,7 +85,7 @@ tracing_subscriber::registry()
 Правило подавления — нет `logLevel`, нет `notifications/message` — действует
 на любом транспорте.
 
-## Отправка журнальных сообщений из инструментов
+## Отправка журнальных сообщений из инструментов {#emitting-log-messages-from-tools}
 
 Используйте стандартные макросы `tracing` внутри обработчиков:
 
@@ -100,7 +100,7 @@ async fn my_tool() {
 
 Необязательное поле `logger` пересылается клиенту как часть полезной нагрузки уведомления, позволяя клиентам определять источник каждой записи журнала.
 
-### Уровни логирования
+### Уровни логирования {#log-levels}
 
 Neva сопоставляет уровни серьёзности `tracing` с уровнями журнала MCP следующим образом:
 
@@ -112,7 +112,7 @@ Neva сопоставляет уровни серьёзности `tracing` с �
 | `DEBUG` | `debug` |
 | `TRACE` | `debug` |
 
-## Запрос логов со стороны клиента
+## Запрос логов со стороны клиента {#requesting-logs-from-the-client}
 
 Клиент neva запрашивает логи через
 [`McpOptions::with_log_level`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_log_level),
@@ -131,11 +131,11 @@ let mut client = Client::new()
 
 Метод помечен `#[deprecated]` с момента появления — так же, как и сама схема.
 
-## Уведомления о прогрессе через Tracing
+## Уведомления о прогрессе через Tracing {#progress-notifications-via-tracing}
 
 Для долгосрочных инструментов Neva также использует `tracing` для отправки **уведомлений о прогрессе** (`notifications/progress`).
 Подробнее см. в руководстве [Прогресс](./progress).
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/logging) доступен здесь.

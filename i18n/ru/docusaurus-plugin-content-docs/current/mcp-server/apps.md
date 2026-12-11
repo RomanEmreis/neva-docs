@@ -13,10 +13,10 @@ sidebar_position: 21
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["server-macros", "apps"] }
+neva = { version = "0.10", features = ["server-macros", "apps"] }
 ```
 
-## За что на самом деле отвечает сервер
+## За что на самом деле отвечает сервер {#what-a-server-is-actually-responsible-for}
 
 Спецификация большая, но до сервера доходит меньшая её часть. У неё две
 половины, и только одна из них — трафик MCP:
@@ -46,9 +46,9 @@ iframe — для людей, и не у каждого клиента он ес
 профилях.
 :::
 
-## Включение
+## Включение {#enabling-it}
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -70,7 +70,7 @@ capability — **пустой объект**: спецификация опре�
 
 Без него у хоста нет причин вообще смотреть на блоки `_meta.ui`.
 
-## Две половины приложения
+## Две половины приложения {#the-two-halves-of-an-app}
 
 Всегда две, никогда одна:
 
@@ -80,11 +80,11 @@ capability — **пустой объект**: спецификация опре�
 Инструмент несёт `_meta.ui.resourceUri`; хост забирает этот ресурс через
 `resources/read` и открывает на нём iframe.
 
-```rust
+```rust compile
 use neva::prelude::*;
 
-/// Обратите внимание, что возвращается: фраза, а не голая метка времени.
-/// Модель читает `content` независимо от того, есть UI или нет.
+/// Note what it returns: a sentence, not a bare timestamp. The model reads
+/// `content` whether or not a UI exists.
 #[tool(descr = "The current time.", ui = "ui://clock/app.html")]
 async fn get_time() -> String {
     format!("The time is {}.", now())
@@ -113,16 +113,16 @@ async fn main() {
 регистрирует обработчик чтения и подставляет MIME-тип
 `text/html;profile=mcp-app`.
 
-## Как отдать документ
+## Как отдать документ {#serving-the-document}
 
-### Фиксированный HTML — `add_ui_resource`
+### Фиксированный HTML — `add_ui_resource` {#fixed-html--add_ui_resource}
 
 Один вызов регистрирует обработчик чтения `ui://`, проставляет MIME-тип и
 возвращает `&mut` для остальной настройки. Возвращённая ссылка **живёт всю
 цепочку**: ресурс материализуется при старте сервера, а не при возврате из
 вызова, поэтому билдер, вызванный позже, тоже учитывается.
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -145,12 +145,12 @@ async fn main() {
 | Билдер | Что задаёт |
 |---|---|
 | `with_title` / `with_descr` | Человекочитаемые заголовок и описание |
-| `with_csp` | Источники, которые нужны приложению — см. [Блок безопасности](#блок-безопасности) |
+| `with_csp` | Источники, которые нужны приложению — см. [Блок безопасности](#the-security-block) |
 | `with_ui_permissions` | Разрешения браузера, которые iframe *запрашивает* |
 | `with_domain` | Просит хост отдавать приложение с выделенного origin песочницы |
 | `with_prefers_border` | Нужны ли приложению видимая рамка и фон |
 | `with_ui` | Заменяет весь блок `_meta.ui` целиком — запасной путь для блока, собранного в другом месте |
-| `with_roles` / `with_permissions` / `with_scopes` | Кто может **прочитать** ресурс — см. [Авторизацию](#авторизация) |
+| `with_roles` / `with_permissions` / `with_scopes` | Кто может **прочитать** ресурс — см. [Авторизацию](#authorization) |
 
 :::warning Два `permissions`, два смысла
 `with_ui_permissions` запрашивает у браузера разрешения **для iframe** — камеру,
@@ -159,7 +159,7 @@ async fn main() {
 никак не связаны, и отказать кому-либо может только второй.
 :::
 
-### Сгенерированный HTML — ресурс `ui://` как любой другой
+### Сгенерированный HTML — ресурс `ui://` как любой другой {#generated-html--a-ui-resource-like-any-other}
 
 Когда разметка вычисляется — читается с диска, шаблонизируется, собирается в
 момент чтения — регистрируйте её так же, как любой ресурс. **Схема `ui://` и
@@ -167,10 +167,10 @@ async fn main() {
 подставляет MIME-тип `text/html;profile=mcp-app` и проверяет блок `ui_meta` на
 этапе компиляции.
 
-```rust
+```rust compile
 use neva::prelude::*;
 
-/// Один документ на все отчёты.
+/// One document for every report.
 #[resource(
     uri = "ui://report/view",
     title = "Report",
@@ -184,7 +184,7 @@ async fn report_view() -> TextResourceContents {
     TextResourceContents::new("ui://report/view", "<!doctype html>…")
 }
 
-/// Половина с данными. Идентификатор едет в *результате*, а не в URI ресурса.
+/// The data half. The id travels in the *result*, not in the resource URI.
 #[tool(descr = "Show a report.", ui = "ui://report/view")]
 async fn show_report(id: String) -> String {
     format!("Report {id}: all green.")
@@ -215,7 +215,7 @@ MIME-тип приложения проставляется, потому что
 он проставляет MIME-тип шаблона и регистрирует настоящий шаблон, поэтому тот
 появляется в `resources/templates/list`:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -247,7 +247,7 @@ async fn main() {
 на старте.
 :::
 
-## Привязка инструмента
+## Привязка инструмента {#binding-a-tool-to-it}
 
 Через макрос:
 
@@ -261,7 +261,7 @@ async fn get_weather(city: String) -> String {
 Или на инструменте, зарегистрированном вручную, через
 [`with_ui`](https://docs.rs/neva/latest/neva/types/struct.Tool.html#method.with_ui):
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -307,7 +307,7 @@ async fn refresh_clock() -> String {
 [`with_roles`](./oauth#roles-permissions-and-scopes) или middleware — ровно так же, как без UI.
 :::
 
-## Блок безопасности
+## Блок безопасности {#the-security-block}
 
 `_meta.ui` на ресурсе — это то, что хост превращает в Content-Security-Policy и
 атрибут `allow` у iframe.
@@ -337,7 +337,7 @@ async fn refresh_clock() -> String {
 и [`UiPermissions`](https://docs.rs/neva/latest/neva/types/struct.UiPermissions.html);
 в форме атрибута — JSON-литерал в `ui_meta`, проверяемый при компиляции.
 
-## Что макросы ловят при компиляции
+## Что макросы ловят при компиляции {#what-the-macros-catch-at-compile-time}
 
 `_meta` — открытая карта: опечатка в ключе спокойно сериализуется, а потом
 игнорируется всеми хостами — блок безопасности, который молча ничего не делает.
@@ -365,7 +365,7 @@ async fn refresh_clock() -> String {
 макросов — единственное место, где может проскочить и схема не `ui://`, поэтому
 о ней там тоже предупреждают.
 
-## Перечисление ресурсов `ui://`
+## Перечисление ресурсов `ui://` {#listing-ui-resources}
 
 По умолчанию ресурс `ui://` отвечает на `resources/read` и **не попадает** в
 `resources/list`. Спецификация это разрешает: хост находит приложения через
@@ -376,7 +376,7 @@ async fn refresh_clock() -> String {
 приложения при подключении: зарегистрируйте расширение напрямую вместо обёртки
 `with_apps()`:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tokio::main]
@@ -395,7 +395,7 @@ async fn main() {
 Переключатель читается при старте сервера, поэтому применяется к каждому
 `add_ui_resource` независимо от порядка вызовов билдера.
 
-## Авторизация
+## Авторизация {#authorization}
 
 Ресурс, зарегистрированный через `add_ui_resource`, **по умолчанию не несёт
 требований к ролям, правам или scope'ам**: на [защищённом OAuth сервере](./oauth) его
@@ -445,7 +445,7 @@ scope, а токен без него получает `403` со [step-up-выз
 копирует шаблон ресурса на каждое чтение: требование шаблона переносится на его
 маршруты при старте сервера.
 
-## Сторона View
+## Сторона View {#the-view-side}
 
 Документ — сам по себе MCP-клиент, говорящий JSON-RPC поверх `postMessage`, и
 открывается он как любой клиент. Порядок здесь не украшение: хост **НЕ ДОЛЖЕН**
@@ -480,7 +480,7 @@ Rust-автор никогда не видит в своём коде — и п�
 Обратите внимание на версию протокола: `2026-01-26` относится к спецификации
 **MCP Apps**, а не к MCP.
 
-## Как спросить, умеет ли вызывающая сторона рендерить
+## Как спросить, умеет ли вызывающая сторона рендерить {#asking-whether-the-caller-can-render}
 
 Обработчик может узнать, есть ли у *этой* вызывающей стороны iframe, и
 подобрать `content` под аудиторию:
@@ -488,15 +488,15 @@ Rust-автор никогда не видит в своём коде — и п�
 ```rust compile features="server-full"
 use neva::prelude::*;
 
-#[tool(descr = "Текущее время", ui = "ui://clock/app.html")]
+#[tool(descr = "Current time", ui = "ui://clock/app.html")]
 async fn get_time(ctx: Context) -> String {
     let now = "12:00:00 UTC";
     if ctx.supports_apps() {
-        // Показывать будет приложение — отдаём голое значение.
+        // An app will present it — hand over the datum.
         now.to_string()
     } else {
-        // Кроме текста ничего не будет — отвечаем предложением.
-        format!("Сейчас {now}.")
+        // The text is all there is — answer in a sentence.
+        format!("The time is {now}.")
     }
 }
 
@@ -530,7 +530,7 @@ async fn main() {
 `supports_apps` из сборки вырезается.
 :::
 
-## Что дальше
+## Что дальше {#whats-next}
 
 * [MCP Apps на клиенте](../mcp-client/apps) — объявление capability и чтение
   метаданных

@@ -7,9 +7,9 @@
     "message": "Логотип Neva",
     "description": "The logo alt text in the navbar"
   },
-  "item.label.Tutorial": {
-    "message": "Руководство",
-    "description": "Navbar item with label Tutorial"
+  "item.label.Docs": {
+    "message": "Документация",
+    "description": "Navbar item with label Docs"
   },
   "item.label.Skill": {
     "message": "Skill",
