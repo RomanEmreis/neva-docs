@@ -33,7 +33,7 @@ async fn main() {
             .with_stdio()
             .with_name("Sample MCP Server")
             .with_version("1.0.0"));
-
+            
     mcp_server
         .map_tool("hello", hello)
         .with_description("A simple 'say hello' tool");
@@ -73,8 +73,8 @@ async fn main() {
     descr = "A simple 'say hello' tool",
     input_schema = r#"{
         "properties": {
-            "name": {
-                "type": "string",
+            "name": { 
+                "type": "string", 
                 "description": "The name to greet"
             }
         },
@@ -118,8 +118,8 @@ async fn save_profile(profile: Json<Profile>) -> String {
 }
 ```
 
-Схема встраивается под именем аргумента вместе с вложенными типами, без
-`$ref` в таблицу `$defs`:
+Схема встраивается под именем аргумента вместе с вложенными типами, а тип,
+общий для двух аргументов, встраивается под каждым:
 
 ```json
 {
@@ -141,8 +141,53 @@ async fn save_profile(profile: Json<Profile>) -> String {
 Свойство — не корневая схема, поэтому ключевых слов корня у него нет: ни
 `$schema`, ни `title` с именем Rust-типа. Заголовок, который тип задаёт сам
 через `#[schemars(title = "...")]`, сохраняется. Тип без выведенной схемы
-публикуется как `{ "type": "object" }`, а рекурсивный тип встроить нельзя — ему
-нужна явная `input_schema`.
+публикуется как `{ "type": "object" }`.
+
+Рекурсивный тип нельзя встроить до конца. Он встраивается один раз, под именем
+аргумента, а его ссылки на самого себя указывают в таблицу `$defs` в корне
+`inputSchema`, где они разрешаются:
+
+```rust compile
+use neva::prelude::*;
+
+#[json_schema(de)]
+struct Folder {
+    name: String,
+    children: Vec<Folder>,
+}
+
+#[tool(descr = "Creates a folder tree")]
+async fn create_tree(root: Json<Folder>) -> String {
+    format!("created {} with {} children", root.name, root.children.len())
+}
+```
+
+```json
+{
+  "type": "object",
+  "$defs": {
+    "Folder": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Folder" } }
+      },
+      "required": ["name", "children"]
+    }
+  },
+  "properties": {
+    "root": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Folder" } }
+      },
+      "required": ["name", "children"]
+    }
+  },
+  "required": ["root"]
+}
+```
 
 ## Схема выходных данных {#output-schema}
 
@@ -157,8 +202,8 @@ Neva автоматически генерирует схему выходных
     descr = "A 'say hello' tool with structured output",
     output_schema = r#"{
         "properties": {
-            "message": {
-                "type": "string",
+            "message": { 
+                "type": "string", 
                 "description": "The generated greeting message"
             }
         },
@@ -166,7 +211,7 @@ Neva автоматически генерирует схему выходных
     }"#
 )]
 async fn hello(say: String, name: String) -> Json<Results> {
-    let result = Results {
+    let result = Results { 
         message: format!("{say}, {name}!")
     };
     result.into()
@@ -205,7 +250,7 @@ async fn greet(name: String, alias: Option<String>) -> String {
 параметров, поэтому такой инструмент публикует и читает позиционные `arg0`,
 `arg1`, … Макрос `map_tool!` считывает имена с замыкания за вас:
 
-```rust
+```rust compile
 use neva::{App, map_tool};
 
 #[tokio::main]
@@ -225,7 +270,7 @@ async fn main() {
 то же самое в явном виде, для именованной функции или обработчика, который
 вы объявили не по месту:
 
-```rust
+```rust compile
 use neva::App;
 
 async fn greet(name: String, age: i32) -> String {
@@ -269,7 +314,7 @@ async fn main() {
 зарегистрированного на работающем сервере, старта, на котором можно упасть,
 уже не осталось.
 
-## Дублирование аргумента в заголовок {#x-mcp-header}
+## Дублирование аргумента в заголовок {#mirroring-an-argument-into-a-header}
 
 Инструмент может попросить, чтобы один из его аргументов дополнительно
 передавался в HTTP-заголовке — тогда прокси и шлюзы смогут маршрутизировать
@@ -301,7 +346,7 @@ async fn dashboard(tenant: String) -> String {
 заголовки автоматически, а сервер отклоняет `tools/call`, у которого
 заголовок расходится с телом, с ошибкой `HeaderMismatch` (`-32020`).
 
-### Регистрации живут ровно столько, сколько список {#header-registration-ttl}
+### Регистрации живут ровно столько, сколько список {#the-registrations-expire-with-the-listing}
 
 То, что клиент узнал из `tools/list`, действительно только в течение `ttlMs`
 этого списка, а отсутствующий `ttlMs` читается как `0` — то есть аннотации
@@ -330,7 +375,7 @@ async fn dashboard(tenant: String) -> String {
 **отклоняют** атрибут, которого не знают:
 
 ```rust
-#[tool(descr = "…", visibilty = ["app"])]   // ошибка: неизвестный атрибут `visibilty`
+#[tool(descr = "…", visibilty = ["app"])]   // error: unknown attribute `visibilty`
 ```
 
 Молча отброшенный атрибут хуже, чем упавший: опечатка в `visibility` опубликовала
@@ -369,7 +414,7 @@ iframe есть не у каждого клиента. `visibility = ["app"]` п
 
 В более сложных сценариях — например, когда инструменту нужен доступ к ресурсам, объявленным на том же MCP-сервере, — можно внедрить [Context](https://docs.rs/neva/latest/neva/app/context/struct.Context.html) в обработчик инструмента:
 
-```rust
+```rust compile
 use neva::prelude::*;
 
 #[tool(descr = "Fetches resource metadata")]
@@ -402,5 +447,5 @@ async fn read_resource(ctx: Context, res: Uri) -> Result<Content, Error> {
 Методы `Context` принимают `&self`, поэтому параметр обработчика — просто
 `ctx: Context`; `mut ctx` лишь вызывает предупреждение `unused_mut`.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/server) доступен здесь.

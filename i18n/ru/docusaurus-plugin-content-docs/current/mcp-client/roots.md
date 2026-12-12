@@ -7,7 +7,7 @@ sidebar_position: 5
 :::warning Устарело с момента появления
 MCP 2026-07-28 убрал `roots/list` как серверный запрос к клиенту, управляемый
 возможностями, и перенёс его на MRTR в виде
-[вида input-запроса](../spec-2026-07-28.md#виды-input-запросов-elicitation-sampling-roots)
+[вида input-запроса](../spec-2026-07-28.md#input-request-kinds-elicitation-sampling-roots)
 — **сразу устаревшего**. `Client::add_root` / `add_roots` помечены
 `#[deprecated]` и требуют `#[allow(deprecated)]`.
 
@@ -16,18 +16,18 @@ MCP 2026-07-28 убрал `roots/list` как серверный запрос к
 
 Model Context Protocol (MCP) предоставляет стандартизированный способ для клиентов предоставлять серверам файловые «корневые каталоги». [Корневые каталоги](https://modelcontextprotocol.io/specification/draft/client/roots) определяют границы, в пределах которых серверы могут работать в файловой системе, позволяя им понять, к каким директориям и файлам у них есть доступ.
 
-## Корневые каталоги — это конфигурируемые данные
+## Корневые каталоги — это конфигурируемые данные {#roots-are-configured-data}
 
 Корневые каталоги — не обработчик. Клиент отвечает на input-запрос сервера
 `roots/list` из того списка, с которым он был собран, а **непустой список
 заставляет его объявить `clientCapabilities.roots`** в каждом запросе:
 сервер может запросить только тот вид, который клиент объявил.
 
-Поскольку уведомления `notifications/roots/list_changed` больше нет, сервер
+Поскольку в MCP 2026-07-28 нет `notifications/roots/list_changed`, сервер
 видит тот список, который есть у клиента в момент прихода запроса.
 Подписываться не на что, и возможность `roots.listChanged` включать не нужно.
 
-### Добавление корневых каталогов
+### Добавление корневых каталогов {#adding-roots}
 ```rust
 use neva::prelude::*;
 
@@ -37,7 +37,7 @@ async fn main() -> Result<(), Error> {
         .with_options(|opt| opt
             .with_http(|http| http.bind("127.0.0.1:3001").with_endpoint("/mcp")));
 
-    // Устарело с момента появления, как и весь вид roots.
+    // Deprecated on arrival, like the whole roots kind.
     #[allow(deprecated)]
     client
         .add_root("file:///home/user/projects/my_project", "My Project")
@@ -45,7 +45,7 @@ async fn main() -> Result<(), Error> {
 
     client.connect().await?;
 
-    // Раунд MRTR происходит внутри этого единственного вызова.
+    // The MRTR round-trip happens inside this one call.
     let result = client.tools().call("scan_workspace", ()).await?;
     tracing::info!("Result: {:?}", result.content);
 
@@ -53,7 +53,7 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-## Доступ к корневым каталогам на сервере
+## Доступ к корневым каталогам на сервере {#accessing-roots-on-the-server}
 
 Внедрите [`Context`](https://docs.rs/neva/latest/neva/app/context/struct.Context.html)
 в обработчик инструмента и запросите список со стабильным **replay-ключом**:
@@ -61,17 +61,17 @@ async fn main() -> Result<(), Error> {
 ```rust
 #[tool]
 async fn scan_workspace(ctx: Context) -> Result<String, Error> {
-    // Первый раунд разворачивает обработчик с `input_required` и конвертом
-    // `roots/list`; второй — воспроизводит ответ из `requestState`.
+    // Round 1 unwinds the handler with `input_required` and a `roots/list`
+    // envelope; round 2 replays the answer from `requestState`.
     #[allow(deprecated)]
     let roots = ctx.list_roots("dirs").await?;
 
-    // Каждый корневой каталог содержит URI и человекочитаемое имя
+    // Each root contains a URI and a human-readable name
     for root in &roots.roots {
         tracing::info!(uri = %root.uri, name = %root.name);
     }
 
-    Ok(format!("корневых каталогов: {}", roots.roots.len()))
+    Ok(format!("{} root(s)", roots.roots.len()))
 }
 ```
 
@@ -87,5 +87,5 @@ async fn scan_workspace(ctx: Context) -> Result<String, Error> {
 сервер об изменениях. См. [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/roots) доступен здесь.

@@ -50,7 +50,7 @@ async fn main() {
             .with_version("1.0.0"));
             
     mcp_server
-        .map_resource("res://{name}", "get_res", hello)
+        .map_resource("res://{name}", "get_res", get_res)
         .with_description("Some details about resource")
         .with_title("Read resource")
         .with_mime("application/octet-stream")

@@ -9,8 +9,8 @@ takes its tools from. It has no MCP. neva's `svir` feature implements
 ## Setup — the feature is in no preset
 
 ```toml
-neva = { version = "0.8", features = ["full", "svir"] }   # or server-full / client-full
-svir = "0.1.6"                                          # the model client itself
+neva = { version = "0.10", features = ["full", "svir"] }   # or server-full / client-full
+svir = { version = "0.2", features = ["tls-ring"] }    # the model client; tls-ring for https://
 ```
 
 * `svir` is **not** in `full`, `server-full` or `client-full` (svir is `0.x`).

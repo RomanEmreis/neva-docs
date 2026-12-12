@@ -105,6 +105,33 @@ refused.
 | `UnsupportedProtocolVersion` | -32022 | The requested protocol version is not supported |
 | `InsufficientScope` | -31403 | The access token does not grant every scope the item requires. neva's own code: MCP allocates none |
 
+### Codes neva Does Not Name
+
+`ErrorCode` is `#[non_exhaustive]`. A code it has no variant for, a server's
+own `-32001` say, is kept as `ErrorCode::Other(code)`, so an error a peer sends
+always reaches the caller with its code, message and `data`. Convert in either
+direction with `From`; `Error::new` takes a variant or a plain number:
+
+```rust compile
+use neva::prelude::*;
+
+fn describe(err: &Error) -> String {
+    match err.code() {
+        ErrorCode::InvalidParams => "the request was wrong".into(),
+        ErrorCode::Other(code) => format!("the server's own code {code}"),
+        // `ErrorCode` is `#[non_exhaustive]`: a match on it needs this arm.
+        code => format!("code {}", i32::from(code)),
+    }
+}
+
+fn main() {
+    let err = Error::new(-32001, "the upstream service is down");
+    assert_eq!(err.code(), ErrorCode::Other(-32001));
+    assert_eq!(ErrorCode::from(-32602), ErrorCode::InvalidParams);
+    println!("{}", describe(&err));
+}
+```
+
 :::warning `ResourceNotFound` is deprecated
 MCP 2026-07-28 dropped the dedicated `-32002` code — "resource not found" is
 an `InvalidParams` (`-32602`) now. Reference the version-dependent constant

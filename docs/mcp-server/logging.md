@@ -9,7 +9,7 @@ Neva integrates with Rust's [`tracing`](https://docs.rs/tracing) ecosystem to em
 ## Logging is Request-Scoped
 
 MCP 2026-07-28 removed the `logging/setLevel` handshake. There is no global
-log level to negotiate any more — instead **each request opts in for
+log level to negotiate: **each request opts in for
 itself**, by carrying the desired minimum severity in
 `_meta["io.modelcontextprotocol/logLevel"]`.
 

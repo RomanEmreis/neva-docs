@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 7
 sidebar_label: Мост svir
 ---
 
@@ -31,8 +31,8 @@ MCP-сервер описывает инструменты, модель их в
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["client-full", "svir"] }  # или server-full
-svir = "0.1.6"
+neva = { version = "0.10", features = ["client-full", "svir"] }  # или server-full
+svir = { version = "0.2", features = ["tls-ring"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -42,7 +42,9 @@ tokio = { version = "1", features = ["full"] }
 
 neva подключает svir без его компонентов по умолчанию: типы и трейт `Toolbox`,
 без HTTP-клиента. Модель вызывается напрямую через svir, поэтому добавьте svir в
-свои зависимости — его компоненты по умолчанию приносят клиент и TLS.
+свои зависимости. Его компоненты по умолчанию приносят HTTP-клиент без TLS —
+этого хватает для сервера модели на `http://localhost`; `tls-ring` (или
+`tls-aws-lc`) добавляет TLS для облачной модели по `https://`.
 
 `svir::Error`, которым завершается вызов модели, преобразуется в `Error` neva,
 так что `?` передаёт его дальше. В преобразованном сообщении — собственное
@@ -56,7 +58,7 @@ neva подключает svir без его компонентов по умо�
 принимает подключённый `Client` — сам клиент или `Arc` с ним, которым
 пользуется остальная программа, — и предлагает инструменты сервера:
 
-```rust
+```rust compile features="full svir"
 use neva::{Client, svir::RemoteTools};
 use svir::Toolbox;
 
@@ -66,7 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_options(|opt| opt.with_http(|http| http.bind("127.0.0.1:3000").with_endpoint("/mcp")));
     client.connect().await?;
 
-    // Инструменты сервера, предложенные как `board_add_task` и т. д.
+    // The server's tools, offered as `board_add_task` and so on.
     let tools = RemoteTools::new(client).with_prefix("board_").load().await?;
 
     let model = svir::Client::openai("http://127.0.0.1:1234").build()?;
@@ -75,14 +77,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .tools(&tools)
         .user("Put three tasks on the board for the release, then show it to me.");
 
-    // Отвечаем на вызовы модели, пока она не ответит пользователю.
+    // Answer the model's calls until it answers the user.
     for _ in 0..8 {
         let done = model.complete(&request).await?;
         if done.calls.is_empty() {
             println!("{}", done.text);
             return Ok(());
         }
-        // Каждый вызов — это `tools/call`; вызовы одного хода идут параллельно.
+        // Each call is a `tools/call`; the calls of one turn run concurrently.
         let results = tools.call_all(&done.calls).await;
         request = request.assistant(done).tool_results(results);
     }
@@ -143,7 +145,7 @@ MCP допускает ещё `.` и до 128 символов. Инструме
 [инструкции](./mcp-client/basics#server-instructions) — предназначено той же
 модели, что и его инструменты. В svir для этого одно место — системный промпт:
 
-```rust
+```rust compile features="full svir"
 use neva::{Client, svir::RemoteTools};
 
 #[tokio::main]
@@ -154,7 +156,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let tools = RemoteTools::new(client).load().await?;
 
-    // Сначала свои инструкции; серверные — после них и помечены как серверные.
+    // Yours first; the server's after it, marked as the server's.
     let mut system = String::from("You are a research assistant.");
     if let Some(instructions) = tools.client().server_instructions() {
         system.push_str("\n\n## From the docs server\n\n");
@@ -216,7 +218,7 @@ MCP-транспорта посередине. [`App::into_toolbox`](https://doc
 поглощает сервер и возвращает его инструменты как
 [`LocalTools`](https://docs.rs/neva/latest/neva/svir/struct.LocalTools.html):
 
-```rust
+```rust compile features="full svir"
 use neva::prelude::*;
 
 #[tool(descr = "Adds two numbers")]
@@ -228,13 +230,13 @@ fn add(a: i64, b: i64) -> i64 {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = App::new();
 
-    // По MCP ничего не обслуживается: настроенный здесь транспорт не стартует.
+    // Served nothing over MCP: a transport configured here is not started.
     let tools = app.into_toolbox().load().await?;
 
     let request = svir::Request::new("qwen3")
         .tools(&tools)
         .user("What is 2 + 40?");
-    // ... тот же цикл, что и выше.
+    // ... the same loop as above.
     let _ = request;
     Ok(())
 }
@@ -258,7 +260,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 делает и то и другое: сервер работает как настроен, а toolbox вызывает те же
 инструменты в этом процессе.
 
-```rust
+```rust compile features="full svir"
 use neva::prelude::*;
 
 #[tool(descr = "Adds two numbers")]
@@ -273,9 +275,9 @@ async fn main() -> Result<(), Error> {
     let (app, tools) = app.with_toolbox();
     tokio::spawn(app.run());
 
-    // Ждёт, пока `run` соберёт сервер.
+    // Waits until `run` has built the server.
     let tools = tools.load().await?;
-    // Обслуживается по HTTP и предлагается модели здесь.
+    // Served over HTTP, and offered to a model here.
     let _ = tools;
     Ok(())
 }
@@ -291,13 +293,13 @@ Toolbox привязывается к серверу, когда его собр
 предлагает **остальные** инструменты сервера — это форма оркестратора,
 инструмента, который передаёт задачу модели вместе со всем остальным сервером:
 
-```rust
+```rust compile features="full svir"
 use neva::{di::Dc, prelude::*};
 use svir::Toolbox;
 
 #[tool(descr = "Plans the week, keeping the board up to date")]
 async fn plan_week(ctx: Context, model: Dc<svir::Client>, focus: String) -> Result<String, Error> {
-    // Все остальные инструменты сервера — в тех пределах, в каких их может вызвать этот запрос.
+    // Every other tool of this server, as this request may call them.
     let tools = ctx.tools().toolbox().load().await?;
 
     let mut request = svir::Request::new("qwen3")
@@ -351,7 +353,7 @@ Toolbox из `ctx.tools().toolbox()` несёт **claims текущего зап
 инструмент, до которого эти claims не дотягиваются, не предлагается, а
 проверки сервера видят их при каждом вызове. Toolbox из `App::into_toolbox` или
 `App::with_toolbox` взят вне какого-либо запроса и claims не несёт, поэтому
-инструмент, требующий [ролей, разрешений или scope'ов](./mcp-server/http#управление-доступом-на-основе-ролей),
+инструмент, требующий [ролей, разрешений или scope'ов](./mcp-server/http#role-based-access-control),
 он не предлагает вовсе.
 
 ## Промпты и ресурсы {#prompts-and-resources}
@@ -361,7 +363,7 @@ Toolbox из `ctx.tools().toolbox()` несёт **claims текущего зап
 [`resource_parts`](https://docs.rs/neva/latest/neva/svir/fn.resource_parts.html)
 превращает ресурс в части, которые к разговору прикрепляются:
 
-```rust
+```rust compile features="full svir"
 use neva::Client;
 
 #[tokio::main]
@@ -369,13 +371,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut client = Client::new().with_options(|opt| opt.with_default_http());
     client.connect().await?;
 
-    // Разговор открывается собственным промптом сервера.
+    // The conversation opens with the server's own prompt.
     let prompt = client.prompts().get("plan_week", [("focus", "the release")]).await?;
     let request = neva::svir::prompt_messages(prompt)?
         .into_iter()
         .fold(svir::Request::new("qwen3"), svir::Request::message);
 
-    // Ресурс, прикреплённый к вопросу.
+    // A resource, attached to a question.
     let notes = client.resources().read("file:///notes.md").await?;
     let question = neva::svir::resource_parts(notes)?
         .into_iter()
@@ -404,7 +406,7 @@ URI, — так модель узнаёт, откуда он взялся, — �
 [`sampling_result`](https://docs.rs/neva/latest/neva/svir/fn.sampling_result.html)
 превращает ответ модели в сэмпл, который получает сервер:
 
-```rust
+```rust compile features="full svir"
 use neva::prelude::*;
 use neva::types::sampling::CreateMessageRequestParams;
 
@@ -414,13 +416,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut client = Client::new().with_options(|opt| opt.with_default_http());
 
-    // Сэмплирование устарело в MCP 2026-07-28 (см. страницу «Сэмплирование»).
+    // Sampling is deprecated in MCP 2026-07-28 (see the Sampling page).
     #[allow(deprecated)]
     client.map_sampling(move |params: CreateMessageRequestParams| {
         let model = model.clone();
         async move {
             let request = neva::svir::sampling_request("qwen3", params)?;
-            // Недоступная модель проваливает сэмпл, а не клиента.
+            // A model that cannot be reached fails the sample, not the client.
             let done = model.complete(&request).await?;
             neva::svir::sampling_result(&request, done)
         }
@@ -456,7 +458,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 тому, почему она остановилась: `endTurn`, `maxTokens`, `contentFilter` или
 `refusal`, если модель отказалась отвечать, и тогда текст и есть её отказ.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 [`examples/svir`](https://github.com/RomanEmreis/neva/tree/main/examples/svir) —
 доска задач, написанная один раз через `#[tool]` и `#[prompt]` и отданная

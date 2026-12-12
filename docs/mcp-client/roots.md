@@ -23,7 +23,7 @@ request from the list it was built with, and a **non-empty list is what makes
 it declare `clientCapabilities.roots`** on every request — a server may only
 ask for a kind the client declared.
 
-Because there is no `notifications/roots/list_changed` any more, the list a
+Because MCP 2026-07-28 has no `notifications/roots/list_changed`, the list a
 server sees is whatever the client holds when the request arrives. There is
 no push to subscribe to and no `roots.listChanged` capability to enable.
 

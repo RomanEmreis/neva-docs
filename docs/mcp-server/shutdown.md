@@ -101,7 +101,7 @@ App::new()
 | | |
 |---|---|
 | Default | 2 seconds |
-| It is a **ceiling, not a delay** | The wait ends the moment the last result is queued, and is skipped outright when no subscription is open — a server that never uses them shuts down exactly as fast as it did before |
+| It is a **ceiling, not a delay** | The wait ends the moment the last result is queued, and is skipped outright when no subscription is open — a server that never uses them does not wait at all |
 | `Duration::ZERO` | Opts out, restoring an abrupt close |
 
 Raise it for a server whose subscriptions have deep buffers to flush.

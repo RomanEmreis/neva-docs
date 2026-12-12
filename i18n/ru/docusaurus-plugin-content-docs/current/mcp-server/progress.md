@@ -6,7 +6,7 @@ sidebar_position: 12
 
 Для долгосрочных инструментов Neva может отправлять **уведомления о прогрессе** (`notifications/progress`), информируя клиентов о ходе выполнения задачи.
 
-## Включение уведомлений о прогрессе
+## Включение уведомлений о прогрессе {#enabling-progress-notifications}
 
 Уведомления о прогрессе отправляются через [`tracing`](https://docs.rs/tracing). Настройте слой уведомлений с помощью [`notification::fmt::layer()`](https://docs.rs/neva/latest/neva/types/notification/fmt/fn.layer.html):
 
@@ -41,7 +41,7 @@ async fn main() {
 ответ. См. [Логирование → Доставка](./logging#delivery).
 :::
 
-## Отчёт о прогрессе из инструмента
+## Отчёт о прогрессе из инструмента {#reporting-progress-from-a-tool}
 
 Внедрите [`Meta<ProgressToken>`](https://docs.rs/neva/latest/neva/types/struct.Meta.html) в обработчик инструмента для доступа к токену прогресса, предоставленному клиентом. Затем отправляйте события прогресса с помощью макроса `tracing::info!` с целью `target: "progress"`:
 
@@ -63,9 +63,9 @@ async fn long_running_task(token: Meta<ProgressToken>, command: String) {
 
         tracing::info!(
             target: "progress",
-            token = %token,   // Токен прогресса от клиента
-            value = progress, // Текущее значение прогресса
-            total = 100       // Итого (необязательно)
+            token = %token,   // The progress token from the client
+            value = progress, // Current progress value
+            total = 100       // Total (optional)
         );
     }
 
@@ -73,7 +73,7 @@ async fn long_running_task(token: Meta<ProgressToken>, command: String) {
 }
 ```
 
-### Обязательные поля tracing
+### Обязательные поля tracing {#required-tracing-fields}
 
 | Поле | Описание |
 |------|----------|
@@ -84,6 +84,9 @@ async fn long_running_task(token: Meta<ProgressToken>, command: String) {
 
 Если клиент не включил `progressToken` в запрос, `Meta<ProgressToken>` всё равно будет присутствовать, но пустым — события прогресса, отправленные с ним, будут просто отброшены.
 
-## Обучение на примерах
+Событие на цели `progress` без `token` или без числового `value` ничего не
+отправляет, а нечисловой `total` в уведомление не попадает.
+
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/progress) доступен здесь.

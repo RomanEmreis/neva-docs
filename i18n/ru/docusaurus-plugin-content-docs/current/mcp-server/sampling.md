@@ -7,7 +7,7 @@ sidebar_position: 6
 :::warning Устарело с момента появления
 MCP 2026-07-28 убрал `sampling/createMessage` как серверный запрос к клиенту,
 управляемый возможностями, и перенёс эту способность на
-[MRTR](../spec-2026-07-28.md#виды-input-запросов-elicitation-sampling-roots)
+[MRTR](../spec-2026-07-28.md#input-request-kinds-elicitation-sampling-roots)
 в виде вида input-запроса — **сразу устаревшего**, в соответствии с
 12-месячным жизненным циклом самой спецификации. API на этой странице
 помечены `#[deprecated]` и существуют для миграции; местам вызова нужен
@@ -39,10 +39,10 @@ use neva::types::sampling::{CreateMessageRequestParams, SamplingMessage};
 ```
 :::
 
-## Базовое использование
+## Базовое использование {#basic-usage}
 
 Для использования сэмплирования внедрите [`Context`](https://docs.rs/neva/latest/neva/app/context/struct.Context.html) в обработчик инструмента и вызовите метод [`sample()`](https://docs.rs/neva/latest/neva/app/context/struct.Context.html#method.sample) с запросом и стабильным **replay-ключом**.
-```rust
+```rust compile
 use neva::prelude::*;
 use neva::types::sampling::CreateMessageRequestParams;
 
@@ -52,8 +52,8 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
         .with_message(format!("What's the weather in {city}?"))
         .with_sys_prompt("You are a helpful assistant.");
 
-    // Первый раунд разворачивает обработчик с `input_required` и конвертом
-    // `sampling/createMessage`; второй — воспроизводит готовый ответ.
+    // Round 1 unwinds the handler with `input_required` and a
+    // `sampling/createMessage` envelope; round 2 replays the completion.
     #[allow(deprecated)]
     let result = ctx.sample("weather", params).await?;
 
@@ -76,14 +76,14 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
 Если в вашем MCP-сервере уже объявлен подходящий шаблон промпта, можно использовать метод [prompt()](https://docs.rs/neva/latest/neva/app/context/struct.Context.html#method.prompt) объекта `Context` вместо передачи форматированной строки.
 :::
 
-### Настройка запроса на создание сообщения
+### Настройка запроса на создание сообщения {#configure-create-message-request}
 
 Структура [CreateMessageRequestParams](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageRequestParams.html) предоставляет методы для настройки:
 * Температуры
 * Системного запроса
 * Лимитов токенов
 * Предпочтений модели
-```rust
+```rust compile-fragment
 use neva::prelude::*;
 use neva::types::sampling::{CreateMessageRequestParams, ModelPreferences};
 
@@ -107,12 +107,12 @@ let params = CreateMessageRequestParams::new()
 * Сопоставить с другой моделью
 * Применить дополнительные политики
 
-## Использование инструментов
+## Использование инструментов {#tool-use}
 
 Если клиент поддерживает возможность `sampling.tools`, сервер может передать список инструментов для использования LLM в процессе сэмплирования. Для этого служит метод [with_tools()](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageRequestParams.html#method.with_tools):
 
 Инструменты всегда выполняются **сервером**, а не клиентом или моделью.
-```rust
+```rust compile-fragment
 use neva::prelude::*;
 use neva::types::sampling::CreateMessageRequestParams;
 
@@ -128,10 +128,10 @@ let params = CreateMessageRequestParams::new()
 
 У [`ctx.tools()`](https://docs.rs/neva/latest/neva/app/context/api/struct.Tools.html) есть также [list()](https://docs.rs/neva/latest/neva/app/context/api/struct.Tools.html#method.list) и [find_many()](https://docs.rs/neva/latest/neva/app/context/api/struct.Tools.html#method.find_many) — чтобы передать модели клиента метаданные сразу нескольких инструментов.
 
-### Настройка выбора инструмента
+### Настройка выбора инструмента {#configure-the-tool-choice}
 
 По умолчанию метод [with_tools()](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageRequestParams.html#method.with_tools) устанавливает `toolChoice` для LLM как `auto`. Это значение можно изменить с помощью метода [with_tool_choice()](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageRequestParams.html#method.with_tool_choice).
-```rust
+```rust compile-fragment
 use neva::prelude::*;
 use neva::types::sampling::{CreateMessageRequestParams, ToolChoiceMode};
 
@@ -151,13 +151,13 @@ let params = CreateMessageRequestParams::new()
 * `Required` — модель обязана вызвать хотя бы один инструмент.
 * `None` — модель не должна вызывать инструменты.
 
-## Цикл сэмплирования
+## Цикл сэмплирования {#handle-sampling-loop}
 
 Ниже приведена эталонная реализация цикла сэмплирования с выполнением инструментов.
 Большинство реальных MCP-серверов следуют этому паттерну.
 
 Метод `sample()` возвращает [CreateMessageResult](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageResult.html). Необходимо проверять поле [stop_reason](https://docs.rs/neva/latest/neva/types/sampling/struct.CreateMessageResult.html#structfield.stop_reason) и продолжать сэмплирование до достижения конечного состояния.
-```rust
+```rust compile
 use neva::prelude::*;
 use neva::types::sampling::{CreateMessageRequestParams, SamplingMessage, StopReason, ToolChoiceMode};
 
@@ -166,7 +166,7 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
     let Some(tool) = ctx.tools().find("get_weather").await else {
         return Err(ErrorCode::MethodNotFound.into());
     };
-
+    
     let mut params = CreateMessageRequestParams::new()
         .with_message(format!("What's the weather in {city}?"))
         .with_sys_prompt("You are a helpful assistant.")
@@ -174,36 +174,35 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
 
     let mut step = 0;
     loop {
-        // Каждой итерации нужен **свой** replay-ключ — общий ключ вечно
-        // воспроизводил бы первый ответ вместо продвижения цикла.
+        // Each iteration needs its **own** replay key — a shared key would
+        // replay the first completion forever instead of advancing the loop.
         #[allow(deprecated)]
         let result = ctx.sample(format!("sample-{step}"), params.clone()).await?;
 
         if result.stop_reason == Some(StopReason::ToolUse) {
-            // Получаем запросы на вызов инструментов из ответа сэмплирования
+            // Getting the tool use requests from sampling response
             let tools: Vec<ToolUse> = result.tools()
                 .cloned()
                 .collect();
 
-            // Записываем их как сообщения ассистента в «контекст»
+            // Logging them for the "context" as assistant messages
             let assistant_msg = tools
                 .iter()
                 .fold(SamplingMessage::assistant(), |msg, tool| msg.with(tool.clone()));
 
-            // Вызываем инструменты, запрошенные LLM, — через `memo`, чтобы
-            // они выполнились один раз. Без этого инструменты каждого
-            // предыдущего шага выполнялись бы заново на каждом следующем
-            // раунде, ведь обработчик стартует с начала.
+            // Calling tools that LLM requested — behind `memo`, so they run
+            // once. Without it every earlier step's tools would execute again
+            // on each later round, because the handler restarts from the top.
             let tool_results = ctx
                 .memo(format!("tools-{step}"), async { Ok(ctx.tools().call_all(tools).await) })
                 .await?;
 
-            // Записываем результаты инструментов как сообщения пользователя
+            // Logging the tools results as user messages
             let user_msg = tool_results
                 .into_iter()
                 .fold(SamplingMessage::user(), |msg, result| msg.with(result));
 
-            // Формируем параметры для следующего шага с предыдущим контекстом и результатами инструментов
+            // Creating the params for the next step with the previous context and tool results
             params = params
                 .with_message(assistant_msg)
                 .with_message(user_msg)
@@ -211,7 +210,7 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
 
             step += 1;
         } else {
-            // Останавливаемся при получении причины, отличной от вызова инструмента
+            // Stopping if we get a reason different from tool use
             return Ok(format!("{:?}", result.content));
         };
     }
@@ -241,7 +240,7 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
 всех предыдущих шагов.
 :::
 
-## Когда не использовать сэмплирование
+## Когда не использовать сэмплирование {#when-not-to-use-sampling}
 
 Избегайте сэмплирования, если:
 - Задача детерминирована
@@ -254,5 +253,5 @@ async fn generate_weather_report(ctx: Context, city: String) -> Result<String, E
 `ctx.tools().toolbox()`, и вызовы выполняются в том же процессе — без
 обращения к клиенту и без устаревших API.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный рабочий пример доступен [здесь](https://github.com/RomanEmreis/neva/blob/main/examples/sampling/server/src/main.rs).

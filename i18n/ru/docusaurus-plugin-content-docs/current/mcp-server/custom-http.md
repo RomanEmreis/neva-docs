@@ -10,7 +10,7 @@ sidebar_position: 9
 
 В этой статье контракт показан на примере **axum** как канонического адаптера. Для других фреймворков шаблон тот же — стек-специфичные тонкости можно увидеть в примерах для [hyper](https://github.com/RomanEmreis/neva/tree/main/examples/hyper) и [actix-web](https://github.com/RomanEmreis/neva/tree/main/examples/actix).
 
-## Когда это нужно
+## Когда это нужно {#when-to-use-it}
 
 Свой HTTP-стек имеет смысл, когда нужно:
 
@@ -21,13 +21,13 @@ sidebar_position: 9
 
 Если ничего из этого не требуется — оставайтесь на [HTTP-транспорте по умолчанию](./http): он сразу даёт JWT-аутентификацию, TLS и dev-сертификаты.
 
-## Настройка Cargo
+## Настройка Cargo {#cargo-setup}
 
 Используйте флаг `http-server`, не привязанный к фреймворку: он поставляет только абстракции и **не** тянет за собой HTTP-стек.
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["http-server", "server-macros", "tracing", "di"] }
+neva = { version = "0.10", features = ["http-server", "server-macros", "tracing", "di"] }
 
 axum = "0.8"
 http = "1.4"
@@ -41,15 +41,15 @@ tracing-subscriber = "0.3"
 Не комбинируйте `http-server` с `http-server-volga` или `server-full` — они включают встроенный адаптер на Volga. Выбирайте один путь HTTP на сборку.
 :::
 
-## Контракт `HttpEngine`
+## Контракт `HttpEngine` {#the-httpengine-contract}
 
 Адаптер реализует трейт [`HttpEngine`](https://docs.rs/neva/latest/neva/transport/http/core/engine/trait.HttpEngine.html):
 
 ```rust
 pub trait HttpEngine: Send + Sync + 'static {
-    type Request:  'static;            // нативный запрос фреймворка
-    type Response: 'static;            // нативный ответ фреймворка
-    type SseEvent: Send + 'static;     // нативное SSE-событие фреймворка
+    type Request:  'static;            // framework-native request
+    type Response: 'static;            // framework-native response
+    type SseEvent: Send + 'static;     // framework-native SSE event
 
     async fn adapt_request(req: Self::Request) -> Result<HttpRequest, Error>;
     fn adapt_response(resp: HttpResponse) -> Self::Response;
@@ -98,7 +98,7 @@ fn tracked_event(id: EventId, msg: &Message) -> Self::SseEvent {
 называет ничего, и neva отвечает на него `404`, а не повтором чужого потока.
 :::
 
-### `StreamResponse`: одна форма для обоих маршрутов
+### `StreamResponse`: одна форма для обоих маршрутов {#streamresponse-one-shape-for-both-routes}
 
 Начиная с ревизии спецификации 2025-03-26 Streamable HTTP допускает, что
 ответ на POST — это либо одно JSON-тело, либо SSE-поток; а в MCP 2026-07-28
@@ -123,7 +123,7 @@ GET-маршрута. `handlers::handle_post` остаётся доступен 
 только для JSON. Сборки без `tracing` — как и сборки с `legacy-spec` — всегда
 дают `Complete`.
 
-## Полный пример: адаптер на axum
+## Полный пример: адаптер на axum {#end-to-end-axum-adapter}
 
 Ниже — рабочий MCP-сервер на axum. Он экспонирует один инструмент `hello` на `POST /mcp`.
 
@@ -152,11 +152,11 @@ impl HttpEngine for AxumEngine {
     type SseEvent = Result<Event, Infallible>;
 
     async fn adapt_request(req: Self::Request) -> Result<HttpRequest, Error> {
-        // `from_parts` сохраняет метод, URI, версию, заголовки И
-        // расширения (extensions) — включая `Arc<dyn Claims>`, который
-        // вставит auth-middleware выше по стеку. Если потерять
-        // `parts.extensions`, любой защищённый инструмент увидит
-        // запрос как неаутентифицированный.
+        // `from_parts` preserves method, URI, version, headers AND
+        // extensions — including any `Arc<dyn Claims>` inserted by an
+        // upstream auth middleware. Dropping `parts.extensions` here
+        // would make every protected tool see the request as
+        // unauthenticated.
         let (parts, body) = req.into_parts();
         let bytes = body
             .collect()
@@ -213,9 +213,9 @@ impl HttpEngine for AxumEngine {
 }
 
 async fn post_handler(State(ctx): State<HttpContext>, req: http::Request<Body>) -> Response {
-    // Та же форма из двух вариантов, что и у `get_handler`: ответ на POST —
-    // это либо одно тело (`Complete`), либо SSE-поток (`Stream`) с
-    // уведомлениями этого запроса, за которыми идёт его ответ.
+    // Same two-arm shape as `get_handler`: a POST reply is either a single
+    // body (`Complete`) or a request-scoped SSE stream (`Stream`) carrying
+    // the request's notifications followed by its response.
     let outcome = match handlers::dispatch_post::<AxumEngine>(req, &ctx).await {
         Ok(outcome) => outcome,
         Err(e) => return internal_error(e),
@@ -257,7 +257,7 @@ async fn get_handler(State(ctx): State<HttpContext>, req: http::Request<Body>) -
     }
 }
 
-/// Превращает `Error` адаптера движка в ответ axum со статусом 500.
+/// Translate a neva engine-adapter `Error` into a 500 axum response.
 fn internal_error(err: Error) -> Response {
     (axum::http::StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
 }
@@ -294,11 +294,11 @@ MCP 2026-07-28 зафиксирован, а набор поддерживаем�
 `get_handler` обслуживать нечего — маршруты существуют для сборок с
 `legacy-spec` и для движков, которым нужен один исходник на оба поколения.
 
-## Из чего состоит адаптер
+## Из чего состоит адаптер {#anatomy-of-the-adapter}
 
 **Адаптация запроса.** `Body::collect()` полностью буферизует входящее тело — нейтральный тип запроса в neva это `http::Request<Bytes>`, потоковые тела на пути запроса не поддерживаются. Тело, которое не удалось собрать, возвращается как `Err`, а обработчик маршрута превращает его в `500`. `http::Request::from_parts(parts, bytes)` за один шаг переносит метод, URI, версию, заголовки **и** extensions запроса. Сохранять extensions обязательно для аутентификации: auth-middleware движка (описан ниже) кладёт в extensions `Arc<dyn Claims>`, а `dispatch_post` читает его уже из нейтрального запроса — если при пересборке потерять `parts.extensions`, любой аутентифицированный вызов молча превратится в неаутентифицированный.
 
-Заголовки теперь важнее, чем раньше: `dispatch_post` сверяет `Mcp-Method`,
+Заголовки важны: `dispatch_post` сверяет `Mcp-Method`,
 `Mcp-Name` и `Mcp-Param-{name}` с телом запроса и отклоняет расхождение с
 `HeaderMismatch` (`-32020`) и HTTP `400`. Ваш адаптер обязан передавать
 входящие заголовки без изменений — если их потерять или переписать,
@@ -319,20 +319,20 @@ MCP 2026-07-28 зафиксирован, а набор поддерживаем�
 Возврат из `run` — это сигнал, которого neva ждёт при остановке. `App::run`
 не завершается, пока он не произошёл: ответ, который ещё пишется — например,
 корректное закрытие потока
-[`subscriptions/listen`](./subscriptions#как-завершается-подписка), — должен
+[`subscriptions/listen`](./subscriptions#how-a-subscription-ends), — должен
 дойти до сокета раньше, чем исчезнет среда выполнения под ним. Свяжите токен
 с graceful shutdown фреймворка, как это делает `with_graceful_shutdown` выше;
 движок, который берёт токен и только сообщает через него о собственных сбоях,
 оставляет слушающий сокет открытым и обслуживающим после остановки `App`.
 
 Это ожидание ограничено
-[`App::with_shutdown_drain`](./shutdown#что-происходит-при-остановке), поэтому
+[`App::with_shutdown_drain`](./shutdown#what-shutdown-actually-does), поэтому
 движок, игнорирующий токен, не подвешивает сервер, а лишь тратит весь этот
 бюджет на каждой остановке — зато тратит его всегда.
 
 **Обработчики маршрутов — одной строкой.** Вся логика конкретных методов (диспатчер протокола, быстрый путь батчей, инициализация SSE, маршрутизация oneshot-запросов) спрятана в `dispatch_post` / `dispatch_delete` / `dispatch_get_sse`. Обработчики просто пробрасывают запрос и контекст.
 
-## Подключение движка
+## Подключение движка {#wiring-the-engine}
 
 Когда адаптер компилируется, подключите его через [`HttpServer::from_engine`](https://docs.rs/neva/latest/neva/transport/struct.HttpServer.html#method.from_engine) вместо привычного `with_http(...)`:
 
@@ -348,9 +348,9 @@ App::new()
 
 `bind()`, `with_endpoint()` и методы тюнинга SSE-буферов доступны и на engine-обобщённом `HttpServer` — поверхность та же, что и у сервера по умолчанию.
 
-## Аутентификация
+## Аутентификация {#authentication}
 
-Per-tool / per-prompt / per-resource [гейты на роли, права и scope'ы](./http#управление-доступом-на-основе-ролей) работают с любым движком, но **декодирование** входящего credential (bearer-токен, cookie сессии, нестандартный заголовок — что угодно) и вставку результирующих claims в `request.extensions_mut()` **до** того, как запрос попадёт в `dispatch_post`, выполняет именно движок.
+Per-tool / per-prompt / per-resource [гейты на роли, права и scope'ы](./http#role-based-access-control) работают с любым движком, но **декодирование** входящего credential (bearer-токен, cookie сессии, нестандартный заголовок — что угодно) и вставку результирующих claims в `request.extensions_mut()` **до** того, как запрос попадёт в `dispatch_post`, выполняет именно движок.
 
 Контракт:
 
@@ -364,7 +364,7 @@ Per-tool / per-prompt / per-resource [гейты на роли, права и sc
 
 `VolgaEngine` по умолчанию делает это автоматически через `BearerTokenService` из Volga. В своём адаптере вы реализуете тот же шаг в собственной цепочке POST-middleware.
 
-## Какой стек выбрать
+## Какой стек выбрать {#choosing-a-stack}
 
 | Движок | Когда подходит | Замечания |
 |---|---|---|
@@ -373,7 +373,7 @@ Per-tool / per-prompt / per-resource [гейты на роли, права и sc
 | **actix-web** | Вы уже на actix или нужна его акторная модель. | Типы запроса/ответа actix — `!Send`; обработчики остаются на рантайме actix и не используют `tokio::spawn`. |
 | **Volga (по умолчанию)** | Перечисленное выше не нужно. | Включите `server-full` или `http-server-volga` и пользуйтесь [`with_http(...)`](./http) — реализация `HttpEngine` не нужна. |
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [Адаптер на axum](https://github.com/RomanEmreis/neva/tree/main/examples/axum) — канонический шаблон.
 * [Адаптер на hyper](https://github.com/RomanEmreis/neva/tree/main/examples/hyper) — голый протокольный уровень без роутера.

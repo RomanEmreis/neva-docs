@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 7
 sidebar_label: svir Bridge
 ---
 
@@ -30,8 +30,8 @@ instead. And a server's sampling request can be [answered with a model](#answeri
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["client-full", "svir"] }  # or server-full
-svir = "0.1.6"
+neva = { version = "0.10", features = ["client-full", "svir"] }  # or server-full
+svir = { version = "0.2", features = ["tls-ring"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -41,7 +41,9 @@ every breaking svir release into a breaking neva one.
 
 neva brings svir in without its default features: the types and the `Toolbox`
 trait, no HTTP client. The model is called through svir directly, so depend on
-svir yourself — its default features bring the client and TLS.
+svir yourself. Its default features bring the HTTP client without TLS, which is
+enough for a model server on `http://localhost`; `tls-ring` (or `tls-aws-lc`)
+adds TLS for a hosted model over `https://`.
 
 The `svir::Error` a model call fails with converts into neva's `Error`, so `?`
 passes it on. The converted message is svir's own account of the failure: the

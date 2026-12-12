@@ -18,7 +18,7 @@ Add the following dependencies in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-neva = { version = "...", features = "client-full" }
+neva = { version = "0.10", features = ["client-full"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -66,10 +66,8 @@ can be held at once: `let (tools, prompts) = (client.tools(), client.prompts());
 
 :::note `disconnect()` is local
 It shuts down the transport and sends **nothing** on the wire. There is no
-goodbye message in the protocol — the param-less
-`notifications/cancelled` neva used to send does not validate against the
-spec's own schema, and a server learns the client is gone from the closed
-connection anyway.
+goodbye message in the protocol: a server learns the client is gone from the
+closed connection.
 :::
 
 ## When `connect` fails
@@ -207,7 +205,7 @@ let resources = client.resources().list(resources.next_cursor).await?;
 ```
 
 Listings are ordered deterministically by name on the server side, so paging
-can no longer skip or repeat an entry. See
+never skips or repeats an entry. See
 [Listing Order](../mcp-server/tools#listing-order).
 
 ## Sharing a Client
@@ -242,6 +240,38 @@ async fn main() -> Result<(), Error> {
 
 Setup keeps `&mut self`: `connect`, the `map_*` and `on_*` handlers and the
 roots are configured before the client is shared.
+
+## Notifications and Server Requests
+
+The client reads what the server sends on one loop, and that loop never waits
+for a handler of yours. Notifications go to their handlers
+([`subscribe`](./subscriptions) and the `on_*` helpers) one at a time, in the
+order they arrived, on a task of their own. Each request from the server,
+[elicitation](./elicitation), [sampling](./sampling) or [roots](./roots), is
+handled on a task of its own. A slow handler therefore delays the
+notifications behind it, and never the answers to your calls.
+
+It also means that a call can return before a notification that arrived ahead
+of its answer has been handled. To act on what a handler saw, have the handler
+send it somewhere, a channel say, and wait there:
+
+```rust
+use neva::types::notification::Notification;
+
+let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+client.on_tools_changed(move |_: Notification| {
+    let tx = tx.clone();
+    async move {
+        let _ = tx.send(());
+    }
+});
+
+client.tools().call("install_plugin", ("name", "weather")).await?;
+
+// The tool list changed: re-list once the handler has seen it.
+rx.recv().await;
+let tools = client.tools().list_all().await?;
+```
 
 ## Timeouts and Cancellation
 

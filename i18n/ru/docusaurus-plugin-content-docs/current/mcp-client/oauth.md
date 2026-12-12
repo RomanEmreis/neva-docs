@@ -13,7 +13,7 @@ sidebar_position: 12
 
 Включается фичей `client-oauth` (входит в `client-full`).
 
-## Минимальная конфигурация
+## Минимальная конфигурация {#the-smallest-configuration}
 
 Всё необязательно. `with_oauth(|oauth| oauth)` — законченная конфигурация:
 
@@ -28,8 +28,8 @@ async fn main() -> Result<(), Error> {
             .with_http(|http| http
                 .bind("127.0.0.1:3000")
                 .with_oauth(|oauth| oauth))
-            // Первый запрос может ждать, пока пользователь закончит в
-            // браузере — дайте больше стандартных 10 секунд.
+            // The first request may wait for the user to finish in the
+            // browser — give it more than the default 10 seconds.
             .with_timeout(Duration::from_secs(300)));
 
     client.connect().await?;
@@ -46,7 +46,7 @@ async fn main() -> Result<(), Error> {
 authorization code + PKCE, ловит редирект на эфемерном loopback-порту и держит
 токен в хранилище внутри процесса.
 
-## Как получить `client_id`
+## Как получить `client_id` {#obtaining-a-client_id}
 
 MCP определяет три механизма регистрации и порядок приоритета между ними,
 которому конфигурация и следует:
@@ -62,7 +62,7 @@ MCP определяет три механизма регистрации и п�
 тратить взаимодействие с пользователем на идентификатор, который получить
 нельзя.
 
-### Предварительно зарегистрированные учётные данные
+### Предварительно зарегистрированные учётные данные {#pre-registered-credentials}
 
 ```rust
 .with_oauth(|oauth| oauth
@@ -91,7 +91,7 @@ Refresh-токен — это bearer-credential для своей token endpoint
 клиенты токен не переиспользуют никогда.
 :::
 
-### Client ID Metadata Documents
+### Client ID Metadata Documents {#client-id-metadata-documents}
 
 CIMD — это путь вперёд для клиента и сервера без предварительных отношений:
 `client_id` **и есть** https-URL, который сервер авторизации разыменовывает,
@@ -132,14 +132,14 @@ println!("{}", serde_json::to_string_pretty(&document)?);
 `with_port` и перечислите оба написания — `127.0.0.1` и `localhost`. Grant без
 редиректа (client credentials, JWT bearer) передаёт пустой список.
 
-## Grants
+## Grants {#grants}
 
 Поток authorization code + PKCE используется по умолчанию и требует
 пользователя перед браузером. Три профиля аутентифицируют **сам клиент**, для
 развёртываний, где спрашивать некого:
 
 ```rust
-// RFC 6749 §4.4 — клиент аутентифицируется как он сам
+// RFC 6749 §4.4 — the client authenticates as itself
 .with_oauth(|oauth| oauth
     .with_client_id("mcp-service")
     .with_client_secret("s3cret")
@@ -147,15 +147,15 @@ println!("{}", serde_json::to_string_pretty(&document)?);
 ```
 
 ```rust
-// RFC 7523 §2.1 — федерация workload identity
+// RFC 7523 §2.1 — workload identity federation
 .with_oauth(|oauth| oauth
     .with_client_id("customer-router-agent")
     .with_jwt_bearer(workload_jwt))
 ```
 
 ```rust
-// Корпоративный профиль — RFC 8693 у поставщика идентичности,
-// затем полученный grant у сервера авторизации ресурса
+// The enterprise-managed profile — RFC 8693 at the identity provider,
+// then the resulting grant at the resource's authorization server
 use neva::auth::oauth::IdentityAssertion;
 
 .with_oauth(|oauth| oauth
@@ -167,7 +167,7 @@ use neva::auth::oauth::IdentityAssertion;
 
 | Grant | Когда | Примечания |
 |---|---|---|
-| Authorization code + PKCE | По умолчанию. Пользователь присутствует | Раунд с браузером идёт через [`AuthorizationHandler`](#интерактивный-шаг) |
+| Authorization code + PKCE | По умолчанию. Пользователь присутствует | Раунд с браузером идёт через [`AuthorizationHandler`](#the-interactive-step) |
 | `with_client_credentials()` | Сервис без пользователя | Расширение `io.modelcontextprotocol/oauth-client-credentials`. Требует настроенного `client_id` — динамическая регистрация здесь не используется |
 | `with_jwt_bearer(provider)` | Workload, у которого уже есть выпущенный платформой credential (projected service-account token, SPIFFE SVID) | `provider` спрашивают заново на каждый запрос токена, так что ротируемый credential читается свежим. `String` сам по себе является `AssertionProvider` |
 | `with_identity_assertion(..)` | Корпоративный SSO | Сахар над `with_jwt_bearer` — `IdentityAssertion` и есть провайдер, выполняющий обмен по RFC 8693 |
@@ -189,9 +189,9 @@ use neva::auth::oauth::IdentityAssertion;
 не взаимозаменяемы.
 :::
 
-## Аутентификация на token endpoint
+## Аутентификация на token endpoint {#authenticating-to-the-token-endpoint}
 
-### Клиентский секрет
+### Клиентский секрет {#a-client-secret}
 
 ```rust
 .with_oauth(|oauth| oauth
@@ -206,7 +206,7 @@ use neva::auth::oauth::IdentityAssertion;
 того ни другого, роняет поток, а не отправляет секрет способом, о котором сказано,
 что он будет отвергнут.
 
-### `private_key_jwt`
+### `private_key_jwt` {#private_key_jwt}
 
 Клиент подписывает короткоживущее утверждение собственным ключом, и ничего из
 того, чем он владеет, процесс не покидает. Именно это расширение client
@@ -248,7 +248,7 @@ let config = OAuthClientConfig::default()
 генерации документа, а не оборачивается `invalid_client` на каждом запросе токена
 потом, а наличие обоих нарушает спецификацию напрямую.
 
-## DPoP: токены, привязанные к отправителю
+## DPoP: токены, привязанные к отправителю {#dpop-sender-constrained-tokens}
 
 Bearer-токен — это пароль: кто украл, тот и потратит. Привязанный по DPoP
 ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)) без ключа ничего не стоит,
@@ -294,7 +294,7 @@ SEP-1932 не смержен, а в тексте 2026-07-28 DPoP не встре
 расширениям. Оба зелёные на обоих профилях.
 :::
 
-## Интерактивный шаг
+## Интерактивный шаг {#the-interactive-step}
 
 `AuthorizationHandler` — это шов для раунда с браузером; `LoopbackHandler`
 используется по умолчанию: открывает системный браузер и ловит редирект на
@@ -329,8 +329,8 @@ impl AuthorizationHandler for MyUi {
     }
 
     async fn authorize(&self, authorization_url: String) -> Result<CallbackParams, Error> {
-        // показать `authorization_url` пользователю, дождаться коллбэка
-        // и вернуть то, с чем сервер авторизации сделал редирект
+        // show `authorization_url` to the user, await the callback,
+        // and hand back what the authorization server redirected with
         show_in_app_browser(&authorization_url).await;
         CallbackParams::from_query(&await_callback_query().await)
     }
@@ -377,7 +377,7 @@ scope'ы, — и клиент обращается с ним так же, как
 Неинтерактивный grant (client credentials, JWT bearer) добирает права так же —
 одним запросом токена под расширенный набор, без пользователя.
 
-## Хранение токенов
+## Хранение токенов {#storing-tokens}
 
 Хранилище по умолчанию живёт внутри процесса: токены живут столько же, сколько
 клиент. Дайте ему зашифрованный файл или системный keychain, чтобы пережить
@@ -395,7 +395,7 @@ scope'ы, — и клиент обращается с ним так же, как
 два клиента, делящие одно постоянное хранилище, никогда не занимают один слот.
 :::
 
-## Справочник по конфигурации
+## Справочник по конфигурации {#configuration-reference}
 
 | Метод | Описание |
 |---|---|
@@ -415,7 +415,7 @@ scope'ы, — и клиент обращается с ним так же, как
 | `with_handler(..)` | Заменить интерактивный шаг |
 | `client_metadata_document([..])` | Собрать JSON для хостинга по CIMD-URL |
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [`examples/oauth-client`](https://github.com/RomanEmreis/neva/tree/main/examples/oauth-client)
   — весь поток внутри `connect()`

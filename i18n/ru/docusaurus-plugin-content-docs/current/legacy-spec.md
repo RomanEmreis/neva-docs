@@ -1,20 +1,16 @@
 ---
-sidebar_position: 99
+sidebar_position: 8
 ---
 
-# Легаси-спецификация и пути обновления
+# Легаси-спецификация
 
-Эта страница — про профиль `legacy-spec` и про обновления от релиза к релизу.
-Повседневный справочник живёт на остальных страницах; всё, что привязано к
-конкретным версиям, — здесь и в
-[CHANGELOG](https://github.com/RomanEmreis/neva/blob/main/CHANGELOG.md).
-
-`legacy-spec` — это опциональный флаг Cargo, возвращающий поколение
-протокола **до 2026-07-28**, то есть MCP 2024-11-05 … 2025-11-25.
+`legacy-spec` — опциональный флаг Cargo, который собирает neva для поколения
+протокола **до 2026-07-28**, то есть MCP 2024-11-05 … 2025-11-25. Он нужен
+серверу, клиенты которого ещё не говорят на MCP 2026-07-28.
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["server-full", "legacy-spec"] }
+neva = { version = "0.10", features = ["server-full", "legacy-spec"] }
 ```
 
 Это **переключатель поколения, а не добавка**: его включение компилирует
@@ -29,7 +25,7 @@ neva = { version = "0.8", features = ["server-full", "legacy-spec"] }
 `features = ["full"]`, а не со всеми флагами.
 :::
 
-## Что возвращает `legacy-spec`
+## Что возвращает `legacy-spec` {#what-legacy-spec-restores}
 
 | Область | Легаси-поведение |
 |---|---|
@@ -80,334 +76,27 @@ id: 0:7
 нет, роль остаётся на месте, поэтому обычное переподключение забирает этот
 поток обратно и получает повтор того, что было пропущено.
 
-:::info Идентификаторы без потока тоже возобновляются
-Идентификатор в старой форме — `<номер>`, без указания потока — читается как
-курсор отдельного потока, пока сессия держит только его, поэтому клиент,
-переподключающийся через обновление сервера, возобновляется, а не начинает
-заново. Собственный клиент neva не затронут в любом случае: он возвращает тот
-идентификатор, который ему выдали.
-
-Собственные HTTP-движки меняют одну сигнатуру:
-[`tracked_event`](./mcp-server/custom-http#контракт-httpengine) принимает
-`EventId` вместо `u64`.
+:::info Идентификатор без потока
+Идентификатор без потока, просто `<seq>`, читается как курсор отдельного потока,
+пока в сессии он единственный. Клиент neva возвращает ровно тот идентификатор,
+который получил. Пользовательский HTTP-движок получает `EventId` целиком в
+[`tracked_event`](./mcp-server/custom-http#the-httpengine-contract).
 :::
 
-## Работа с легаси-узлом *без* `legacy-spec`
+## Работа с легаси-узлом *без* `legacy-spec` {#talking-to-a-legacy-peer-without-legacy-spec}
 
 На стороне клиента флаг обычно не нужен. Клиент в сборке по умолчанию
 работает в **двойном режиме**: он открывает соединение через
 `server/discover` и, если узел явно не понимает MCP 2026-07-28, откатывается
 к рукопожатию `initialize` и до конца соединения говорит с ним на старом
 протоколе. См.
-[Discovery вместо рукопожатия](./spec-2026-07-28#discovery-вместо-рукопожатия).
+[Discovery вместо рукопожатия](./spec-2026-07-28#discovery-replaces-the-handshake).
 
 На **сервере** такого отката нет — он определяется на этапе компиляции.
 Серверу, который должен обслуживать легаси-клиентов, нужна сборка с
 `legacy-spec`.
 
-## Обновление 0.8.1 → 0.8.2 {#migrating-to-082}
-
-Замена без правок — ничего не переименовано и не удалено, и на проводе ничего
-не меняется, пока вы не воспользуетесь одним из двух дополнений:
-
-* **[`McpOptions::with_instructions`](./mcp-server/basics#instructions-for-the-client)**
-  — что сервер сообщает клиенту о том, когда и как им пользоваться; уходит в
-  результате `server/discover`, а в профиле `legacy-spec` — в результате
-  `initialize`. В 0.8.1 сервер neva инструкций не отправлял.
-* **[`Client::server_instructions`](./mcp-client/basics#server-instructions)**
-  — инструкции, которые дал подключённый сервер, при любом рукопожатии. В
-  0.8.1 клиент их отбрасывал.
-
-## Обновление 0.8.0 → 0.8.1 {#migrating-to-081}
-
-Замена без правок — ничего не переименовано и не удалено. Два дополнения:
-
-* **[`AuthConfig::require_https`](./mcp-server/http#plain-http-behind-a-proxy).**
-  Сервер с аутентификацией отклоняет голый HTTP от узла, который не является
-  loopback. В 0.8.0 выключить это было нечем, поэтому за прокси, терминирующим
-  TLS, каждый запрос получал `400` с `error="invalid_request"`.
-  `require_https(false)` пропускает такие запросы.
-* **[`Error::code()`](./mcp-client/tools#when-a-call-fails)** — код, с которым
-  отклонён запрос; по нему клиент и ветвится.
-
-И одно изменение в том, что публикует сервер: схема
-[структурированного аргумента](./mcp-server/tools#structured-arguments) —
-аргумента `#[tool]` с типом `JsonSchema`, в том числе `Json<T>`, — больше не
-несёт внутри `properties` ни `$schema`, ни имени типа в `title`. JSON Schema
-2020-12 допускает `$schema` только в корне ресурса схемы, так что строгий
-валидатор мог отвергнуть инструмент целиком. `#[schemars(title = "...")]`
-сохраняется. Тест, фиксирующий `inputSchema` инструмента, нужно обновить под
-новую форму.
-
-## Обновление 0.7.x → 0.8.0 {#migrating-to-080}
-
-0.8.0 сообщает обработчику, [кто вызывает](./mcp-server/oauth#who-is-calling),
-позволяет инструменту, промпту или ресурсу [требовать OAuth scope'ы](./mcp-server/oauth#scopes)
-и ужесточает проверку bearer-токенов. Четыре изменения могут сломать сборку или
-работающее развёртывание; остальное — дополнения.
-
-### `DefaultClaims.aud` — список
-
-Токен называет одну аудиторию или несколько (RFC 7519 §4.1.3), и `aud` теперь
-хранит все: `Vec<String>` вместо `Option<String>`. Ещё у `DefaultClaims`
-появились поля `client_id` и `scope`. Структуру, собранную через
-`..Default::default()`, это не задевает; код, который читает `aud` или называет
-все поля, меняется:
-
-```rust
-// до
-let aud: Option<String> = claims.aud.clone();
-
-// после — или `claims.aud`, сам Vec
-let aud: &[String] = claims.audience();
-```
-
-Токен, чей `aud` — массив, в 0.7 отклонялся, теперь принимается.
-
-### У `ErrorCode` новый вариант
-
-[`ErrorCode::InsufficientScope`](./mcp-server/error-handling#error-codes)
-(`-31403`). Исчерпывающему `match` по `ErrorCode` нужна ветка для него или
-шаблон `_`.
-
-### `with_alg` заменяет алгоритм по умолчанию
-
-В [`AuthConfig`](./mcp-server/http#параметры-конфигурации-аутентификации) первый
-вызов `with_alg(..)` раньше добавлял алгоритм к `HS256` по умолчанию; теперь он
-его заменяет, а последующие добавляют. Принимаются ровно названные алгоритмы,
-так что назовите каждый, которым подписаны токены. Статический ключ проверки
-должен подходить ко всем: RSA-ключ при `HS256` по умолчанию или рядом с `ES256`
-теперь останавливает старт сервера — с сообщением, где перечислены алгоритмы,
-которые ключ может обслужить, — а не отклоняет каждый токен.
-
-### `with_iss` требует `iss`
-
-Токен без claim'а `iss` раньше проходил на сервере с `with_iss([..])`. Теперь
-он отклоняется. Режим OAuth проверял issuer всегда, так что это касается только
-JWT-конфигураций, чьи токены не несут `iss`.
-
-### Поведение, изменившееся без смены сигнатур
-
-* **Собственный ответ промежуточного обработчика доходит до вызывающего.**
-  Промежуточный обработчик, вернувшийся без вызова `next` или переставший его
-  ждать — по таймауту, — терял свой `Response`, и вызывающая сторона ждала до
-  своего таймаута. Теперь ответ отправляется. См.
-  [Ответить на запрос самому](./mcp-server/middlewares#answering-a-request-yourself).
-* **`requestState` привязан к issuer'у вызывающего, а не только к subject'у.**
-  Состояние, выпущенное 0.7 для аутентифицированного вызывающего, 0.8 отклоняет
-  как несовпадение принципала, и наоборот. При поэтапном обновлении elicitation,
-  попавшая на обе версии, начинается заново; состояния истекают в пределах TTL в
-  5 минут. Неаутентифицированного вызывающего это не касается.
-* **`scopes_supported` выводится** из scope'ов, заявленных элементами сервера,
-  если `with_scopes` не вызывался. Сервер без проверок по scope объявляет то же,
-  что и раньше.
-* **Ошибки старта доходят до stderr без подписчика.** С включённым `tracing` и
-  без установленного подписчика неудачный старт — занятый адрес, отклонённая
-  конфигурация аутентификации — и предупреждение о ресурсе MCP Apps уходили в
-  никуда. Теперь они идут в stderr; stdout, которым владеет stdio-транспорт, не
-  затрагивается.
-* **`neva::auth::{Claims, DefaultClaims}` больше не требуют `http-server`** —
-  они под `server`, так что код обработчика с `ctx.claims()` собирается и для
-  stdio, где всегда отвечает `None`.
-* **Адаптеру Volga нужна volga 0.13.3.** Это важно, только если вы зависите от
-  volga напрямую рядом с neva.
-
-И в дополнение: `ctx.claims()` и `MwContext::claims()`, `issuer()`,
-`audience()`, `client_id()`, `scopes()` и `downcast_ref` на `Claims`,
-`scopes = [..]` в макросах и `with_scopes` в билдерах,
-[`OAuthConfig::with_jwks_uri`](./mcp-server/oauth#an-issuer-the-server-cannot-reach)
-и [`AuthConfig::with_decoding_key`](./mcp-server/http#a-public-key) вместе с
-`neva::auth::DecodingKey`.
-
-## Обновление 0.6.x → 0.7.0 {#migrating-to-070}
-
-Вызовы клиента и `Context` переехали в пространства имён — по одному на
-префикс метода MCP. Старые написания по-прежнему компилируются, каждое с
-предупреждением об устаревании, где названа замена, — кроме одного: его имя
-заняло новое пространство имён.
-
-### `ctx.tools()` — это пространство имён инструментов
-
-Раньше `ctx.tools()` возвращал список инструментов сервера; теперь он
-возвращает пространство имён, которое их перечисляет, находит, вызывает и
-изменяет. Старый вызов больше не компилируется — пространство имён не является
-future:
-
-```rust
-// было
-let tools = ctx.tools().await;
-
-// стало
-let tools = ctx.tools().list().await;
-```
-
-### Плоские вызовы устарели
-
-На клиенте:
-
-| 0.6 | 0.7 |
-|---|---|
-| `client.list_tools(cursor)` | `client.tools().list(cursor)` — или `list_all()` для всех страниц |
-| `client.call_tool(name, args)` | `client.tools().call(name, args)` |
-| `client.call_tool_raw(params)` | `client.tools().call_raw(params)` |
-| `client.task().call_tool(name, args)` | `client.tools().as_task().call(name, args)` |
-| `client.call_tool_as_task(name, args, ttl)` | `client.tools().as_task().with_ttl(ttl).call(name, args)` |
-| `client.list_resources(cursor)` | `client.resources().list(cursor)` |
-| `client.list_resource_templates(cursor)` | `client.resources().templates(cursor)` |
-| `client.read_resource(uri)` | `client.resources().read(uri)` |
-| `client.subscribe_to_resource(uri)` / `unsubscribe_from_resource(uri)` | `client.resources().subscribe(uri)` / `unsubscribe(uri)` — только для легаси-узлов |
-| `client.list_prompts(cursor)` | `client.prompts().list(cursor)` |
-| `client.get_prompt(name, args)` | `client.prompts().get(name, args)` |
-
-На сервере, в обработчике:
-
-| 0.6 | 0.7 |
-|---|---|
-| `ctx.find_tool(name)` / `find_tools(names)` | `ctx.tools().find(name)` / `find_many(names)` |
-| `ctx.use_tool(tool)` / `use_tools(tools)` | `ctx.tools().call(tool)` / `call_all(tools)` |
-| `ctx.add_tool(tool)` / `remove_tool(name)` | `ctx.tools().add(tool)` / `remove(name)` |
-| `ctx.prompt(name, args)` | `ctx.prompts().get(name, args)` |
-| `ctx.add_prompt(prompt)` / `remove_prompt(name)` | `ctx.prompts().add(prompt)` / `remove(name)` |
-| `ctx.resource(uri)` | `ctx.resources().read(uri)` |
-| `ctx.add_resource(res)` / `remove_resource(uri)` | `ctx.resources().add(res)` / `remove(uri)` |
-| `ctx.resource_updated(uri)` | `ctx.resources().notify_updated(uri)` |
-| `ctx.is_subscribed(&uri)` | `ctx.resources().is_subscribed(&uri)` |
-| `ctx.subscribe_to_resource(uri)` / `unsubscribe_from_resource(&uri)` | `ctx.resources().subscribe(uri)` / `unsubscribe(&uri)` — только `legacy-spec` |
-
-Строитель пакетов сохраняет плоские методы — `client.batch().call_tool(..)`
-актуален и не устарел.
-
-### Запросы принимают `&self`
-
-Методы запросов `Client` принимают `&self`, поэтому подключённый клиент можно
-[разделять](./mcp-client/basics#sharing-a-client) как `Arc<Client>`; настройка —
-`connect`, `map_*`, `on_*`, корневые каталоги — по-прежнему требует
-`&mut self`. Методы `Context` тоже принимают `&self`, так что обработчик
-принимает просто `ctx: Context`, а оставшийся `mut ctx` вызывает
-предупреждение `unused_mut`.
-
-### Два более узких изменения
-
-* **Методы `TaskApi` принимают `&self`**, а `wait_to_completion` принимает
-  `&A`. Затронута только реализация трейта вне neva.
-* **`map_sampling` ограничен `ClientHandler<_, Result<CreateMessageResult, Error>, _>`**,
-  поэтому обработчик сэмплирования [может завершиться ошибкой](./mcp-client/sampling#a-handler-that-can-fail).
-  Обработчик, возвращающий просто `CreateMessageResult`, по-прежнему подходит;
-  меняется только код, который называет старое ограничение явно.
-
-### Поведение, изменившееся без смены сигнатур
-
-* **Запрос, которого клиент перестал ждать, отменяется** — по таймауту или при
-  удалении вызова. Сервер получает об этом сигнал и останавливает обработчик;
-  запрос, который раньше тихо доходил до конца после того, как вызывающий
-  сдался, теперь не доходит. См.
-  [Таймауты и отмена](./mcp-client/basics#timeouts-and-cancellation).
-* **Закрытие потока запроса отменяет его** на HTTP-сервере 2026-07-28, как
-  требует спецификация; раньше обработчик продолжал работать.
-* **`call_batch` нумерует запросы сам** и возвращает ваши идентификаторы на
-  ответы.
-* **Отклонённый сервером `tasks/update` или `tasks/cancel` — это ошибка**, а не
-  `Ok(())`, и `wait_to_completion` на ней останавливается.
-
-И добавилось: `list_all()` у каждого списка, `client.tasks()` для методов
-задач и [мост svir](./svir) за новой фичей `svir`.
-
-## Обновление 0.6.0 → 0.6.1 {#migrating-to-061}
-
-Обновление бесшовное — ничего не переименовано и не удалено. Знать после него
-стоит о двух вещах:
-
-* Компонент [`registry`](./mcp-server/registry) вошёл в `server-full`. В
-  собранном вручную списке компонентов его нужно добавить явно.
-* Транспорт, который не смог запуститься, сообщает об этом на `connect()` /
-  `run()`, а не позже в виде таймаута, и неудавшийся
-  [`Client::connect`](./mcp-client/basics#when-connect-fails) можно повторить на
-  том же клиенте. Код, который считал таймаут признаком «наверное, что-то
-  настроено не так» или пересоздавал `Client` ради повтора, можно упростить.
-
-## Обновление 0.5.x → 0.6.0 {#migrating-to-060}
-
-Изменились два вызова. Оба ломают сборку, а не меняют поведение молча, так что
-глазами ничего проверять не нужно.
-
-### `UiResource::with_permissions` переименован
-
-На [`UiResource`](./mcp-server/apps#как-отдать-документ) `with_permissions`
-задаёт, **кто может прочитать ресурс**, как и на любом другом ресурсе.
-Разрешения браузера для iframe — это `with_ui_permissions`:
-
-```rust
-// было
-app.add_ui_resource("ui://scan/app.html", "scan", html)
-    .with_permissions(UiPermissions::new().with_camera());
-
-// стало
-app.add_ui_resource("ui://scan/app.html", "scan", html)
-    .with_ui_permissions(UiPermissions::new().with_camera());
-```
-
-`UiResourceMeta::with_permissions` это не затрагивает.
-
-### Методы регистрации получили ещё один параметр-дженерик
-
-Каждая точка регистрации несёт **маркер формы обработчика** как
-параметр-дженерик — именно он позволяет одному вызову принимать и
-[`async fn`, и обычную `fn`](./mcp-server/handlers). Маркер всегда выводится,
-поэтому затронуты только вызовы, где дженерики выписаны вручную:
-
-```rust
-// было
-app.map_tool::<_, _, (String,)>("greet", greet);
-
-// стало — E0107, пока маркер не добавлен
-app.map_tool::<_, _, (String,), _>("greet", greet);
-```
-
-Затронуты: `App::map_tool`, `map_prompt`, `map_resource`, `map_ui_resource`,
-`map_handler`, `map_resources`, `map_completion`, `Tool::new` и `Prompt::new`.
-У `Client::map_sampling` и `Client::map_elicitation` арность не изменилась, но
-их второй параметр — маркер, а не тип future обработчика.
-
-**Ограничения не затронуты.** У маркера в трейтах есть значение по умолчанию
-(`ToolHandler<Args, M = marker::Async>`), поэтому
-`where F: ToolHandler<Args, Output = R>` значит то же, что и раньше, — как и
-любой вызов, оставляющий работу выводу типов.
-
-## Обновление 0.4.x → 0.5.0 {#migrating-to-050}
-
-| Что было в 0.4.x | Что делать |
-|---|---|
-| `features = ["proto-2026-07-28-rc"]` | **Убрать флаг.** Его больше не существует — то, что он включал, теперь работает по умолчанию. |
-| Поведение по умолчанию (без флага протокола) | Добавить `legacy-spec`, чтобы сохранить прежний протокол, либо перейти на [MCP 2026-07-28](./spec-2026-07-28). |
-
-Помимо флага стоит проверить следующие изменения в коде:
-
-* **Задачи** — `opt.with_tasks()` не принимает замыкание; `list_tasks()`
-  удалён (вместо него опрашивайте `tasks/get`); `Task::ttl` сериализуется как
-  `ttlMs` и теперь имеет тип `Option<usize>`. См. [Задачи](./mcp-server/tasks).
-* **Результаты** — каждый успешный результат теперь несёт `resultType`. Если
-  вы разбираете сырые ответы, читайте его через `Response::result_type()`.
-* **Адаптеры HTTP-движков** — `SseResponse` переименован в `StreamResponse`
-  (вариант `Status` — в `Complete`), а `handlers::dispatch_post` возвращает
-  `StreamResponse<…>` вместо обычного ответа. См.
-  [Собственный HTTP-стек](./mcp-server/custom-http). Устаревший псевдоним
-  `SseResponse` сохраняется на один релиз.
-* **Удалённые вызовы** — `ping`, `complete_elicitation`,
-  `on_elicitation_completed`, `with_logging` / `set_log_level`.
-* **Подписки на ресурсы** — `resources/subscribe` / `resources/unsubscribe`
-  свёрнуты в фильтр
-  [`subscriptions/listen`](./spec-2026-07-28#подписки). Замените
-  `client.subscribe_to_resource(uri)` на
-  `client.listen(SubscriptionFilter::new().with_resource(uri))`, а из
-  серверных обработчиков уберите `ctx.subscribe_to_resource(..)` — подпиской
-  теперь владеет клиент. См. [Подписки](./mcp-client/subscriptions).
-* **Сэмплирование и корневые каталоги** — по-прежнему доступны, но как
-  [виды input-запросов MRTR](./spec-2026-07-28#виды-input-запросов-elicitation-sampling-roots)
-  и с пометкой `#[deprecated]`. Атрибутный макрос `#[sampling]` относится к
-  легаси-модели с серверным пушем и в сборке по умолчанию недоступен —
-  регистрируйте обработчик через `map_sampling`.
-
-## Примеры
+## Примеры {#examples}
 
 Легаси-варианты примеров с корневыми каталогами и сэмплированием лежат в
 подкаталоге `legacy/`, каждый — отдельное рабочее пространство Cargo (Cargo

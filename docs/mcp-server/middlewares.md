@@ -19,7 +19,9 @@ async fn my_middleware(ctx: MwContext, next: Next) -> Response {
 }
 ```
 
-Call `next(ctx).await` to pass control to the next middleware or the actual handler.
+Call `next(ctx).await` to pass control to the next middleware or the actual
+handler. Code after it runs once the handler has finished: the place to log
+how long a request took, or to release what the middleware set up.
 
 ## Answering a Request Yourself
 
@@ -40,10 +42,14 @@ async fn require_params(ctx: MwContext, next: Next) -> Response {
 ```
 
 Once a middleware has called `next`, the reply the caller gets is the
-handler's — it goes out when the request reaches the end of the pipeline, so a
-different `Response` returned afterwards is not sent. The exception is a
-middleware that stops waiting for `next` before the reply is out, a timeout
-around it say: then its own answer is the reply.
+handler's: it goes out when the request reaches the end of the pipeline, so a
+different `Response` returned afterwards is not sent. Nor is that reply what
+`next(ctx).await` returns: once the request is answered, `next` gives back a
+placeholder with the request's id and a `null` result. Read what a middleware
+needs from the request, before it calls `next`, rather than from the response.
+
+The exception is a middleware that stops waiting for `next` before the reply
+is out, a timeout around it say: then its own answer is the reply.
 
 ```rust compile
 use neva::prelude::*;

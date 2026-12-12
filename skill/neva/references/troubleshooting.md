@@ -479,7 +479,11 @@ Match the new signatures; nothing else changed.
 The `svir` feature is off — and it is in **no preset**, not even `full`, so it
 has to be named: `features = ["full", "svir"]`. A separate "unresolved crate
 `svir`" means svir itself is missing from `[dependencies]`: neva pulls it in
-without its HTTP client, so to call a model add `svir = "0.1.6"` yourself.
+without its HTTP client, so to call a model add
+`svir = { version = "0.2", features = ["tls-ring"] }` yourself. neva 0.10
+needs svir 0.2 (0.7–0.9 used svir 0.1): with another svir, Cargo builds two
+and their `Toolbox` types do not match. svir 0.2's default build has no TLS,
+and its TLS feature is `tls-ring` (it was `tls`).
 
 ### "Tool `…` cannot be offered to a model"
 
@@ -647,6 +651,35 @@ still not sent: the handler's reply already was.
 Without `with_oauth_metadata(|m| m.with_scopes([..]))` the document now lists
 every scope the server's items declare (0.8.0), so clients ask for all of them
 up front. Set `with_scopes` to have them start narrower and step up.
+
+### `match` on `ErrorCode` fails: "non-exhaustive patterns"
+
+`ErrorCode` is `#[non_exhaustive]` (0.9). Add a wildcard arm. A code neva has
+no variant for is `ErrorCode::Other(i32)`.
+
+### `TryFrom<i32>` is not implemented for `ErrorCode`, or `as i32` fails
+
+0.9 converts with `From`: `ErrorCode::from(n)` and `i32::from(code)`.
+`Error::new` takes `impl Into<ErrorCode>`, so a plain number works.
+
+### The server will not start: an empty HMAC secret
+
+`set_decoding_key` with an empty secret fails `App::run` (0.10), and
+`DecodingKey::from_secret` panics on one. The secret is usually an environment
+variable that is set but empty. `DecodingKey::try_from_secret` returns the
+error instead.
+
+### A middleware reads a `null` result from `next`
+
+On 0.10 `next(ctx).await` returns a placeholder once the request is answered:
+the request's id and a `null` result. The reply has already gone to the
+caller. Read what the middleware needs from the request, before `next`.
+
+### A call returns before its notification handler ran
+
+The client's receive loop does not wait for handlers (0.10): notifications are
+handled in order on a task of their own. Wait on a channel the handler sends
+to; see `client.md` → Handlers never hold up answers.
 
 ### `proto-2026-07-28-rc` is not a known feature
 

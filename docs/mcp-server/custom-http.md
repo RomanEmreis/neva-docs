@@ -27,7 +27,7 @@ Use the engine-agnostic `http-server` feature — it ships only the abstractions
 
 ```toml
 [dependencies]
-neva = { version = "0.8", features = ["http-server", "server-macros", "tracing", "di"] }
+neva = { version = "0.10", features = ["http-server", "server-macros", "tracing", "di"] }
 
 axum = "0.8"
 http = "1.4"
@@ -298,7 +298,7 @@ generations.
 
 **Request adaptation.** `Body::collect()` buffers the inbound body fully — neva's neutral request type is `http::Request<Bytes>`, so streaming bodies are not supported on the request path. A body that fails to collect surfaces as an `Err`, which the route handler turns into a `500`. Using `http::Request::from_parts(parts, bytes)` carries over the method, URI, version, headers, **and** request extensions in one move. Preserving extensions is mandatory for auth: the engine's auth middleware (covered below) stores `Arc<dyn Claims>` in the request extensions, and `dispatch_post` reads it back from the neutral request — a rebuild that drops `parts.extensions` would silently downgrade every authenticated call to unauthenticated.
 
-Headers matter more than they used to: `dispatch_post` validates
+Headers matter: `dispatch_post` validates
 `Mcp-Method`, `Mcp-Name`, and `Mcp-Param-{name}` against the body and
 rejects a mismatch with `HeaderMismatch` (`-32020`) and HTTP `400`. Your
 adapter must forward the inbound headers verbatim — dropping or rewriting

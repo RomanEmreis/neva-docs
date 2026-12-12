@@ -13,13 +13,13 @@ For most projects, the bundled presets are all you need:
 ```toml
 [dependencies]
 # Full-featured MCP server
-neva = { version = "...", features = ["server-full"] }
+neva = { version = "0.10", features = ["server-full"] }
 
 # Full-featured MCP client
-neva = { version = "...", features = ["client-full"] }
+neva = { version = "0.10", features = ["client-full"] }
 
 # Both server and client
-neva = { version = "...", features = ["full"] }
+neva = { version = "0.10", features = ["full"] }
 ```
 
 ## Feature Reference
@@ -32,9 +32,10 @@ neva = { version = "...", features = ["full"] }
 | `server-full` | `server-macros`, `tracing`, `http-server-volga`, `server-tls`, `server-oauth`, `di`, `tasks`, `apps`, `registry` | All server capabilities, including the default Volga-based HTTP server |
 | `client-full` | `client-macros`, `tracing`, `http-client`, `client-tls`, `client-oauth`, `client-oauth-jwt`, `client-oauth-dpop`, `tasks`, `apps` | All client capabilities |
 
-Note that `full` is *every* feature **except** two: the protocol-generation
-flag below, and [`svir`](#the-svir-bridge), which stays opt-in while svir is
-`0.x`. `full` is the default build; `docs.rs` publishes it with `svir` on top.
+`full` is *every* feature **except** three: the protocol-generation flag
+below, [`svir`](#the-svir-bridge), which stays opt-in while svir is `0.x`, and
+[`testing`](#testing), which belongs in `[dev-dependencies]`. `docs.rs`
+publishes `full` with `svir` and `testing` on top.
 
 ### Server Features
 
@@ -81,8 +82,25 @@ would make each breaking svir release a breaking neva one. Name it next to
 the preset:
 
 ```toml
-neva = { version = "...", features = ["full", "svir"] }
-svir = "0.1.6"
+neva = { version = "0.10", features = ["full", "svir"] }
+svir = { version = "0.2", features = ["tls-ring"] }
+```
+
+svir's default build has no TLS: `tls-ring` (or `tls-aws-lc`) is what lets it
+reach a hosted model over `https://`. A model server on `http://localhost`
+needs neither.
+
+### Testing
+
+| Feature | Includes | Description |
+|---------|----------|-------------|
+| `testing` | `server`, `client` | [`neva::testing`](./mcp-server/testing): `TestClient` runs an `App` on a task of the test and connects a `Client` to it over an in-memory pipe, with no process and no port |
+
+Name it in `[dev-dependencies]`, so that it never reaches a release build:
+
+```toml
+[dev-dependencies]
+neva = { version = "0.10", features = ["server-full", "testing"] }
 ```
 
 ### Protocol Generation
@@ -104,7 +122,7 @@ profile; the default profile needs an explicit list such as
 ### Minimal stdio server (no macros)
 
 ```toml
-neva = { version = "...", features = ["server"] }
+neva = { version = "0.10", features = ["server"] }
 ```
 
 Use this when you prefer to register handlers manually with `map_tool()`, `map_resource()`, and `map_prompt()` instead of attribute macros.
@@ -112,7 +130,7 @@ Use this when you prefer to register handlers manually with `map_tool()`, `map_r
 ### Server with macros, without HTTP
 
 ```toml
-neva = { version = "...", features = ["server-macros", "tracing"] }
+neva = { version = "0.10", features = ["server-macros", "tracing"] }
 ```
 
 Attribute macros and logging, but no HTTP transport compiled in. Useful for stdio-only servers.
@@ -120,7 +138,7 @@ Attribute macros and logging, but no HTTP transport compiled in. Useful for stdi
 ### HTTP server without TLS
 
 ```toml
-neva = { version = "...", features = ["server-macros", "http-server-volga", "tracing", "di", "tasks"] }
+neva = { version = "0.10", features = ["server-macros", "http-server-volga", "tracing", "di", "tasks"] }
 ```
 
 Default (Volga-based) HTTP transport without TLS — suitable for local or internal deployments behind a reverse proxy. With JWT auth on, a proxy that ends TLS needs [`require_https(false)`](./mcp-server/http#plain-http-behind-a-proxy).
@@ -128,7 +146,7 @@ Default (Volga-based) HTTP transport without TLS — suitable for local or inter
 ### HTTP server on a custom stack (axum / hyper / actix-web)
 
 ```toml
-neva = { version = "...", features = ["server-macros", "http-server", "tracing", "di", "tasks"] }
+neva = { version = "0.10", features = ["server-macros", "http-server", "tracing", "di", "tasks"] }
 # plus your framework of choice
 axum = "0.8"
 ```
@@ -138,7 +156,7 @@ The `http-server` feature ships the engine-agnostic abstractions only — no Vol
 ### Minimal HTTP client
 
 ```toml
-neva = { version = "...", features = ["http-client"] }
+neva = { version = "0.10", features = ["http-client"] }
 ```
 
 A lightweight client that connects to remote MCP servers over HTTP, without macros or tracing.
@@ -146,7 +164,7 @@ A lightweight client that connects to remote MCP servers over HTTP, without macr
 ### Server + embedded client (agent pattern)
 
 ```toml
-neva = { version = "...", features = ["server-full", "http-client"] }
+neva = { version = "0.10", features = ["server-full", "http-client"] }
 ```
 
 An MCP server that also acts as a client — for example, a server that delegates sampling requests or fans out to other MCP servers.
@@ -192,5 +210,6 @@ full
     └── apps
 
 svir          (opt-in, in no preset: the bridge to a model, for the server, the client or both)
+testing       (opt-in, in no preset: server + client, for tests)
 legacy-spec   (orthogonal: selects the protocol generation, not a capability)
 ```

@@ -7,7 +7,7 @@ sidebar_position: 2
 В главе [Основы](/docs/mcp-client/basics#call-a-tool) мы научились вызывать простой инструмент.
 В этом разделе подробнее рассмотрим, как **вызывать инструменты**, **передавать аргументы**, **обрабатывать структурированные результаты** и **валидировать выходные данные** по схемам инструментов, предоставляемым MCP-сервером.
 
-## Вызов инструмента
+## Вызов инструмента {#calling-a-tool}
 
 Для вызова инструмента используйте [`client.tools().call()`](https://docs.rs/neva/latest/neva/client/api/struct.Tools.html#method.call).
 Он принимает имя инструмента и необязательные аргументы.
@@ -20,7 +20,7 @@ async fn main() -> Result<(), Error> {
     let mut client = Client::new()
         .with_options(|opt| opt
             .with_stdio(
-                "cargo",
+                "cargo", 
                 ["run", "--manifest-path", "./neva-mcp-server/Cargo.toml"]));
 
     client.connect().await?;
@@ -34,7 +34,7 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-## Передача аргументов
+## Передача аргументов {#passing-arguments}
 
 Если инструмент принимает один параметр, передайте кортеж с именем параметра и его значением:
 
@@ -104,7 +104,7 @@ async fn main() -> Result<(), Error> {
 сервера — до вызывающего в этом виде не доходит: ответ не разбирается, и вызов
 завершается с `ParseError` или `InternalError`.
 
-## Структурированное содержимое
+## Структурированное содержимое {#structured-content}
 
 Некоторые инструменты возвращают структурированные JSON-данные (см. [спецификацию MCP Structured Content](https://modelcontextprotocol.io/specification/draft/server/tools#structured-content)).
 
@@ -130,7 +130,7 @@ let result = client.tools().call("weather-forecast", args).await?;
 let weather: Weather = result.as_json()?;
 ```
 
-## Валидация структурированных результатов
+## Валидация структурированных результатов {#validating-structured-results}
 
 Хорошей практикой является валидация структурированных ответов по [**схеме выходных данных**](/docs/mcp-server/tools#output-schema), которую должен предоставлять каждый MCP-сервер.
 
@@ -144,18 +144,18 @@ struct Weather {
     humidity: f32,
 }
 
-// Получаем список доступных инструментов
+// Get the list of available tools
 let tools = client.tools().list(None).await?;
 
-// Находим конкретный инструмент
+// Find a specific tool
 let tool = tools.get("weather-forecast")
     .expect("No weather-forecast tool found");
 
-// Вызываем инструмент
+// Call the tool
 let args = ("location", "London");
 let result = client.tools().call(&tool.name, args).await?;
 
-// Валидируем и десериализуем результат
+// Validate and deserialize the result
 let weather: Weather = tool
     .validate(&result)
     .and_then(|res| res.as_json())?;
@@ -195,10 +195,10 @@ let response = client.tools().call_raw(params).await?;
 ```rust
 for tool in tools.tools.iter() {
     if !tool.is_model_visible() {
-        continue; // iframe его вызвать может, модель видеть не должна
+        continue; // the iframe may call it; the model must not see it
     }
 }
 ```
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/client) доступен здесь.

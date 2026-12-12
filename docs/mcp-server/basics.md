@@ -18,7 +18,7 @@ Add the following dependencies in your `Cargo.toml`:
 
 ```toml
 [dependencies]
-neva = { version = "...", features = "server-full" }
+neva = { version = "0.10", features = ["server-full"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -64,6 +64,9 @@ For testing purposes you may leverage the [MCP Inspector](https://github.com/mod
 npx @modelcontextprotocol/inspector cargo run
 ```
 This launches the MCP Inspector UI, allowing you to explore your server’s tools, prompts, and resources interactively.
+
+To test the server from Rust, `neva::testing::TestClient` runs the app inside a
+test and calls it over an in-memory pipe. See [Testing](./testing).
 
 ## Adding a prompt handler
 
@@ -115,9 +118,8 @@ async fn ping_handler() {
 ```
 
 :::note
-MCP 2026-07-28 removed the protocol's own `ping` method, so a health-check
-method is now genuinely yours to define — pick a name outside the standard
-namespace, as above.
+MCP 2026-07-28 has no `ping` method of its own, so a health check is yours to
+define: pick a name outside the standard namespace, as above.
 :::
 
 Handler functions can accept any parameters that implement [`FromHandlerParams`](https://docs.rs/neva/latest/neva/app/handler/trait.FromHandlerParams.html):
@@ -211,6 +213,9 @@ instead, and a client reads them with
 
 Neva servers handle [JSON-RPC 2.0 batch requests](https://www.jsonrpc.org/specification#batch) automatically on both `stdio` and HTTP transports — no extra configuration is required.
 When a client sends a batch (a JSON array of request objects), the server processes each request and returns the responses as a JSON array in the same order.
+A JSON array is always read as a batch, and each element is answered on its own;
+an element that is not a JSON-RPC request, response or notification gets an
+error of its own.
 
 See the [client Batch Requests guide](/docs/mcp-client/batch) for the client-side API.
 

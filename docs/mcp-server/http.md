@@ -249,7 +249,11 @@ App::new()
 
 A key whose family does not match the accepted algorithms — an EC key left on
 the default `HS256`, say — fails the server start instead of refusing every
-token later.
+token later. So does an empty HMAC secret, the usual sign of an environment
+variable that is set but empty: `set_decoding_key` with one stops `App::run`
+with an error. Build the key yourself to handle that case at the call site:
+`DecodingKey::try_from_secret` returns an error for an empty secret, where
+`DecodingKey::from_secret` panics.
 
 ### Plain HTTP behind a proxy
 

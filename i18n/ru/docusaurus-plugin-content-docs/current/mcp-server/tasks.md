@@ -12,7 +12,7 @@ Neva поддерживает **долгосрочные задачи** — сп
 Neva регистрирует его через трейт `Extension`, а `with_tasks()` — тонкая
 обёртка над этой регистрацией.
 
-## Включение задач на сервере
+## Включение задач на сервере {#enabling-tasks-on-the-server}
 
 Используйте [`with_tasks()`](https://docs.rs/neva/latest/neva/app/options/struct.McpOptions.html#method.with_tasks) для включения поддержки задач:
 
@@ -38,7 +38,7 @@ fn main() {
 на стороне клиента. См. [Легаси-спецификация](../legacy-spec.md).
 :::
 
-## Объявление инструмента с поддержкой задач
+## Объявление инструмента с поддержкой задач {#declaring-a-task-capable-tool}
 
 Пометьте инструмент как задачу, указав `task_support = "required"` в атрибутном макросе `#[tool]`:
 
@@ -53,7 +53,7 @@ async fn endless_tool() {
 
 Инструмент, помеченный `task_support = "required"`, должен вызываться как задача (через [`client.tools().as_task().call()`](https://docs.rs/neva/latest/neva/client/task/struct.TaskBuilder.html#method.call) на стороне клиента). Вызов его как обычного инструмента будет отклонён.
 
-## Методы задач
+## Методы задач {#the-task-methods}
 
 | Метод | Что делает |
 |---|---|
@@ -76,7 +76,7 @@ async fn endless_tool() {
 `Mcp-Name`, чтобы промежуточный узел мог направить вызовы задачи на тот
 экземпляр, где хранится её состояние.
 
-## Комбинирование задач с получением данных
+## Комбинирование задач с получением данных {#combining-tasks-with-elicitation}
 
 Инструмент с поддержкой задач может дождаться ввода пользователя прямо во
 время выполнения — через `ctx.task()`:
@@ -87,9 +87,8 @@ async fn tool_with_elicitation(ctx: Context, task: Meta<RelatedTaskMetadata>) ->
     let params = ElicitRequestParams::form("Are you sure to proceed?")
         .with_related_task(task);
 
-    // Задача не перезапускается — она действительно приостанавливается.
-    // Поэтому, в отличие от MRTR-вызова `ctx.elicit(key, params)`,
-    // replay-ключ здесь не нужен.
+    // A task does not re-run — it genuinely suspends. So unlike the MRTR
+    // `ctx.elicit(key, params)`, this takes no replay key.
     let res = ctx.task().elicit(params.into()).await;
 
     format!("{:?}", res.unwrap().action)
@@ -107,6 +106,6 @@ async fn tool_with_elicitation(ctx: Context, task: Meta<RelatedTaskMetadata>) ->
 может дождаться задача.
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/tasks) доступен здесь.

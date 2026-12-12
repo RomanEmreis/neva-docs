@@ -16,14 +16,14 @@ sidebar_position: 22
 
 ```toml
 [dependencies]
-neva = { version = "...", features = ["server-macros", "registry"] }
+neva = { version = "0.10", features = ["server-macros", "registry"] }
 ```
 
-`registry` входит в [`server-full`](../features#пресеты). Это только типы и
+`registry` входит в [`server-full`](../features#presets). Это только типы и
 валидатор, новых зависимостей он не тянет, и включается явно — чтобы
 встроенный сервер не носил его с собой.
 
-## Манифест печатает сам сервер
+## Манифест печатает сам сервер {#emit-the-manifest-from-the-server-itself}
 
 Манифест — это артефакт сборки, а не файл, который вы поддерживаете вручную.
 Дайте бинарнику флаг, который его печатает, и опубликованная версия будет ровно
@@ -32,9 +32,9 @@ neva = { version = "...", features = ["server-macros", "registry"] }
 ```rust compile
 use neva::prelude::*;
 
-#[tool(descr = "Возвращает прогноз для города")]
+#[tool(descr = "Returns the forecast for a city")]
 async fn forecast(city: String) -> String {
-    format!("В городе {city}, как всегда, солнечно")
+    format!("Sunny in {city}, as ever")
 }
 
 #[tokio::main]
@@ -45,11 +45,11 @@ async fn main() {
         .with_version(env!("CARGO_PKG_VERSION")));
 
     if std::env::args().any(|arg| arg == "--emit-manifest") {
-        // То, что знает приложение, плюс то, что знает Cargo об этом крейте.
+        // What the app knows, plus what Cargo knows about this crate.
         match neva::server_manifest!(app, "io.github.example-user/weather").to_json() {
             Ok(json) => print!("{json}"),
             Err(err) => {
-                eprintln!("такой server.json схеме не подходит: {err}");
+                eprintln!("this server.json is not the shape the schema asks for: {err}");
                 std::process::exit(1);
             }
         }
@@ -68,7 +68,7 @@ cargo run -- --emit-manifest > server.json
 генерацию здесь: релиз, который не может выдать корректный `server.json`,
 падает в той сборке, где он собран, а не при загрузке в реестр.
 
-## Имя — единственное, что никогда не выводится автоматически
+## Имя — единственное, что никогда не выводится автоматически {#the-name-is-the-one-thing-never-derived}
 
 :::warning Имя в реестре — это не имя MCP-сервера
 `with_name("weather")` задаёт **MCP**-имя: то, что несёт `serverInfo` и что
@@ -81,7 +81,7 @@ cargo run -- --emit-manifest > server.json
 `server_manifest(name)` всегда требует его явно.
 :::
 
-## Что выводится, а что говорите вы
+## Что выводится, а что говорите вы {#what-is-derived-and-what-you-say}
 
 | Поле | Откуда берётся |
 |---|---|
@@ -111,17 +111,17 @@ fn main() {
     let manifest = app
         .server_manifest("io.github.example-user/weather")
         .with_title("Weather")
-        // Сказано до `with_cargo_package`, поэтому описание крейта не победит:
-        // реестр даёт 100 символов, а crates.io на это не смотрит.
-        .with_description("Прогнозы национальной метеослужбы")
+        // Said before `with_cargo_package`, so the crate description does not
+        // win: the registry allows 100 characters, crates.io does not care.
+        .with_description("Forecasts from the national weather service")
         .with_cargo_package(neva::cargo_env!(), |package| package
             .with_environment_variable(
                 KeyValueInput::new("WEATHER_API_KEY")
-                    .with_description("Ключ API поставщика прогнозов")
+                    .with_description("API key for the weather provider")
                     .required()
                     .secret()));
 
-    print!("{}", manifest.to_json().expect("полный манифест"));
+    print!("{}", manifest.to_json().expect("a complete manifest"));
 }
 ```
 
@@ -130,7 +130,7 @@ fn main() {
 крейта, а функция внутри neva прочитала бы значения самой neva. В `build.rs` он
 тоже работает — там манифест пишут не реже.
 
-### Правило версии
+### Правило версии {#the-version-rule}
 
 `App::server_manifest` публикует версию только тогда, когда
 [`with_version`](https://docs.rs/neva/latest/neva/app/options/struct.McpOptions.html#method.with_version)
@@ -143,7 +143,7 @@ fn main() {
 Версия, сознательно выставленная в ту же, что сейчас у neva, — всё равно ваша и
 сохраняется.
 
-### Правило транспорта
+### Правило транспорта {#the-transport-rule}
 
 Запись пакета говорит, как клиент общается с тем, что он установил, и это
 читается с приложения:
@@ -159,7 +159,7 @@ fn main() {
 умолчанию: такой сервер не может запуститься, и публиковать для него установку
 значило бы публиковать заведомо неработающее. Валидация об этом скажет.
 
-## Как описать пакет
+## Как описать пакет {#shaping-the-package}
 
 Всё, что клиенту нужно, чтобы запустить сервер, живёт в записи пакета:
 
@@ -188,7 +188,7 @@ glob-импорта: `use neva::registry::Argument;`.
 `with_environment_variable(..)` с пометкой `.secret()`.
 :::
 
-### Другие типы пакетов и уже запущенные серверы
+### Другие типы пакетов и уже запущенные серверы {#other-package-types-and-servers-that-are-already-running}
 
 `Package::cargo(..)` — это сокращение; `Package::new(..)` принимает любой тип.
 `RegistryType` называет `Cargo`, `Oci` и `Mcpb`, а `Other(..)` — реестр, который
@@ -203,11 +203,11 @@ use neva::registry::{Input, Remote, ServerManifest, Transport};
 
 fn main() {
     let manifest = ServerManifest::new("io.github.example-user/weather", "0.3.0")
-        .with_description("Прогнозы национальной метеослужбы")
+        .with_description("Forecasts from the national weather service")
         .with_remote(
             Remote::new(Transport::streamable_http("https://{tenant}.weather.example/mcp"))
                 .with_variable("tenant", Input::new()
-                    .with_description("ваш тенант")
+                    .with_description("your tenant")
                     .required()));
 
     assert!(manifest.to_json().is_ok());
@@ -222,7 +222,7 @@ Remote никогда не бывает `stdio` — на этой стороне
 рядом: `variables` у remote либо переменные окружения и аргументы у пакета.
 Проверяется и то, и другое.
 
-## Проверка происходит до загрузки, а не во время неё
+## Проверка происходит до загрузки, а не во время неё {#validation-happens-before-the-upload-not-during-it}
 
 `to_json()` сначала выполняет
 [`validate()`](https://docs.rs/neva/latest/neva/registry/struct.ServerManifest.html#method.validate):
@@ -256,7 +256,7 @@ Remote никогда не бывает `stdio` — на этой стороне
 манифест не должен менять смысл под автором. Переопределите её через
 `with_schema_url(..)`, если новая схема выйдет раньше, чем её подхватит neva.
 
-## Публикация
+## Публикация {#publishing}
 
 1. `cargo publish` — чтобы было что устанавливать.
 2. Поместите имя сервера в README крейта **видимым текстом** — так доказывается
@@ -294,7 +294,7 @@ Remote никогда не бывает `stdio` — на этой стороне
 написанный однажды и правленный руками, не делает.
 :::
 
-## Учимся на примере
+## Учимся на примере {#learn-by-example}
 
 Полный путь — от `--emit-manifest` до `mcp-publisher publish` — разобран в
 [`examples/registry`](https://github.com/RomanEmreis/neva/tree/main/examples/registry).

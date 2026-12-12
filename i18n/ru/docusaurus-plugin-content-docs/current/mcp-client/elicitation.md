@@ -6,7 +6,7 @@ sidebar_position: 7
 
 В этом руководстве описывается, как клиент обрабатывает запросы на [получение данных (elicitation)](https://modelcontextprotocol.io/specification/draft/client/elicitation), отправляемые MCP-сервером.
 
-## Раунды прогоняет клиент
+## Раунды прогоняет клиент {#the-client-drives-the-round-trips}
 
 В [MCP 2026-07-28](../spec-2026-07-28.md#multi-round-trip-requests-mrtr)
 получение данных — это не push-запрос, приходящий клиенту вне общего потока.
@@ -25,7 +25,7 @@ sidebar_position: 7
 * число повторов на слот ограничивается через
   [`McpOptions::with_max_mrtr_rounds`](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html).
 
-## Включение поддержки получения данных
+## Включение поддержки получения данных {#enabling-elicitation-support}
 ```rust
 let mut client = Client::new()
     .with_options(|opt| opt
@@ -37,7 +37,7 @@ let mut client = Client::new()
 * Получение данных через формы
 * Получение данных через URL
 
-## Обработка запросов на получение данных
+## Обработка запросов на получение данных {#handling-elicitation-requests}
 
 Определите обработчик получения данных с помощью атрибутного макроса [#[elicitation]](https://docs.rs/neva/latest/neva/attr.elicitation.html).
 ```rust
@@ -52,12 +52,12 @@ struct Contact {
 async fn elicitation_handler(params: ElicitRequestParams) -> ElicitResult {
     match params {
         ElicitRequestParams::Url(url) => {
-            // Переходим по URL для выполнения внешнего действия.
+            // Follow the url to perform the external action.
 
             ElicitResult::accept()
         }
         ElicitRequestParams::Form(form) => {
-            // Показываем форму пользователю для заполнения данных
+            // Show the form to a user to fill in the data
 
             let contact = Contact {
                 name: "John".to_string(),
@@ -83,7 +83,7 @@ blocking-пул Tokio вместо того, чтобы удерживать в�
 `Client::map_sampling`. См. [Формы обработчиков](../mcp-server/handlers).
 :::
 
-### Что здесь происходит?
+### Что здесь происходит? {#what-happens-here}
 
 * Получение данных через URL
   * Клиент принимает и выполняет действие внешним образом
@@ -96,21 +96,20 @@ blocking-пул Tokio вместо того, чтобы удерживать в�
 Если пропустить [with_elicitation()](https://docs.rs/neva/latest/neva/client/options/struct.McpOptions.html#method.with_elicitation), [with_form()](https://docs.rs/neva/latest/neva/types/struct.ElicitationCapability.html#method.with_form) или [with_url()](https://docs.rs/neva/latest/neva/types/struct.ElicitationCapability.html#method.with_url), но объявить обработчик получения данных, это по умолчанию включит получение данных через форму.
 :::
 
-## Завершение получения данных
+## Завершение получения данных {#elicitation-completion}
 
 :::warning Удалено в MCP 2026-07-28
-Уведомления `notifications/elicitation/complete` больше нет — **сигналом
-завершения является сам ответ на input-запрос**, поэтому
-`Client::on_elicitation_completed` и `ElicitationCompleteParams` не
-существуют. URL-elicitation также лишился `elicitationId`: без серверного
-сигнала о завершении нечего сопоставлять.
+В MCP 2026-07-28 нет `notifications/elicitation/complete`: **сигналом
+завершения является сам ответ на input-запрос**, поэтому в сборке по умолчанию
+нет `Client::on_elicitation_completed` и `ElicitationCompleteParams`. У
+URL-elicitation нет и `elicitationId`: без серверного сигнала о завершении
+нечего сопоставлять.
 
-Если вы использовали это уведомление для обновления интерфейса или аудита,
-привязывайтесь к самому обработчику — он выполняется ровно в момент, когда
-клиент отвечает.
+Для обновления интерфейса или аудита привязывайтесь к самому обработчику: он
+выполняется ровно в момент, когда клиент отвечает.
 
 Под флагом [`legacy-spec`](../legacy-spec.md) эти API возвращаются.
 :::
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный рабочий пример доступен [здесь](https://github.com/RomanEmreis/neva/blob/main/examples/elicitation/client/src/main.rs).

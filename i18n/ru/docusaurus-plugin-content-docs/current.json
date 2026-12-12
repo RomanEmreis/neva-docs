@@ -6,5 +6,21 @@
   "sidebar.tutorialSidebar.category.MCP Client": {
     "message": "MCP Клиент",
     "description": "The label for category MCP Client in sidebar tutorialSidebar"
+  },
+  "sidebar.tutorialSidebar.category.Tutorial": {
+    "message": "Туториал",
+    "description": "The label for category Tutorial in sidebar tutorialSidebar"
+  },
+  "sidebar.tutorialSidebar.category.Tutorial.link.generated-index.description": {
+    "message": "Сервер памяти для модели в четырёх главах: инструменты, файл на диске, ресурсы и промпт, подключение к хосту.",
+    "description": "The generated-index page description for category Tutorial in sidebar tutorialSidebar"
+  },
+  "sidebar.tutorialSidebar.category.Reference": {
+    "message": "Справочник",
+    "description": "The label for category Reference in sidebar tutorialSidebar"
+  },
+  "sidebar.tutorialSidebar.category.Reference.link.generated-index.description": {
+    "message": "Что меняется при обновлении neva.",
+    "description": "The generated-index page description for category Reference in sidebar tutorialSidebar"
   }
 }

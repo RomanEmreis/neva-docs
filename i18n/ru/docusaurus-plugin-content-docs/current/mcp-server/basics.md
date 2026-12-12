@@ -6,7 +6,7 @@ sidebar_position: 1
 
 Давайте создадим простой MCP-сервер с Neva и добавим обработчики инструментов, промптов и ресурсов.
 
-## Создание приложения
+## Создание приложения {#create-an-app}
 
 Создайте новое бинарное приложение:
 ```bash
@@ -18,7 +18,7 @@ cd neva-mcp-server
 
 ```toml
 [dependencies]
-neva = { version = "...", features = "server-full" }
+neva = { version = "0.10", features = ["server-full"] }
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -57,13 +57,17 @@ async fn main() {
 - `roles` и `permissions` — определяют, кто может запускать инструмент при использовании потокового HTTP-транспорта с OAuth.
 - `scopes` — OAuth scope'ы, которые должен выдавать токен доступа вызывающего, все до одного. Токен, которому не хватает хотя бы одного, получает `403` со [step-up-вызовом](./oauth#scopes).
 
-## Тестирование MCP-сервера
+## Тестирование MCP-сервера {#testing-the-mcp-server}
 
 Для тестирования можно воспользоваться [MCP Inspector](https://github.com/modelcontextprotocol/inspector), запустив следующую команду:
 ```bash
 npx @modelcontextprotocol/inspector cargo run
 ```
 Это запустит пользовательский интерфейс MCP Inspector, позволяющий интерактивно исследовать инструменты, промпты и ресурсы сервера.
+
+Чтобы тестировать сервер из Rust, `neva::testing::TestClient` запускает
+приложение внутри теста и вызывает его через канал в памяти. См.
+[Тестирование](./testing).
 
 ## Добавление обработчика промпта {#adding-a-prompt-handler}
 
@@ -91,7 +95,7 @@ async fn hello_world_code(lang: String) -> PromptMessage {
     }"#
 )]
 async fn get_res(uri: Uri, name: String) -> ResourceContents {
-    let data = "some file contents"; // Читаем ресурс из источника
+    let data = "some file contents"; // Read a resource from some source
 
     ResourceContents::new(uri)
         .with_title(name)
@@ -115,9 +119,9 @@ async fn ping_handler() {
 ```
 
 :::note
-MCP 2026-07-28 удалил собственный метод протокола `ping`, поэтому метод для
-проверки живости теперь действительно ваш — выбирайте имя за пределами
-стандартного пространства имён, как выше.
+В MCP 2026-07-28 нет собственного метода `ping`, поэтому проверку живости вы
+определяете сами: выбирайте имя за пределами стандартного пространства имён,
+как выше.
 :::
 
 Функции-обработчики могут принимать любые параметры, реализующие [`FromHandlerParams`](https://docs.rs/neva/latest/neva/app/handler/trait.FromHandlerParams.html):
@@ -125,7 +129,7 @@ MCP 2026-07-28 удалил собственный метод протокола
 ```rust
 use neva::prelude::*;
 
-/// Получает полный запрос и текущий MCP-контекст
+/// Receives the full request and the current MCP context
 #[handler(command = "custom/status")]
 async fn status_handler(ctx: Context, req: Request) -> String {
     let session = ctx.session_id
@@ -158,7 +162,7 @@ async fn action_handler(req: Request) {
 }
 ```
 
-## Как подключается клиент
+## Как подключается клиент {#how-a-client-connects}
 
 Рукопожатия `initialize` / `initialized` больше нет. Клиент открывает
 соединение единственным запросом **`server/discover`**, и neva отвечает на
@@ -170,7 +174,7 @@ async fn action_handler(req: Request) {
 `io.modelcontextprotocol/serverInfo`, — по значениям `with_name()` /
 `with_version()` выше.
 
-Подробнее — [MCP 2026-07-28](../spec-2026-07-28.md#discovery-вместо-рукопожатия),
+Подробнее — [MCP 2026-07-28](../spec-2026-07-28.md#discovery-replaces-the-handshake),
 а если нужно обслуживать клиентов до 2026-07-28 — см.
 [Легаси-спецификация](../legacy-spec.md).
 
@@ -209,12 +213,15 @@ Code оставляет первые 4 096 символов, — поэтому 
 клиент в обоих случаях читает их через
 [`server_instructions()`](../mcp-client/basics#server-instructions).
 
-## Поддержка пакетных запросов JSON-RPC 2.0
+## Поддержка пакетных запросов JSON-RPC 2.0 {#json-rpc-20-batch-support}
 
 Neva-серверы обрабатывают [пакетные запросы JSON-RPC 2.0](https://www.jsonrpc.org/specification#batch) автоматически — на транспортах `stdio` и HTTP — без какой-либо дополнительной настройки.
 Когда клиент отправляет пакет (JSON-массив объектов запросов), сервер обрабатывает каждый запрос и возвращает ответы в виде JSON-массива в том же порядке.
+JSON-массив всегда читается как пакет, и на каждый элемент отвечают отдельно;
+элемент, который не является запросом, ответом или уведомлением JSON-RPC,
+получает собственную ошибку.
 
 Клиентский API описан в [руководстве по пакетным запросам](/docs/mcp-client/batch).
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 Полный [пример](https://github.com/RomanEmreis/neva/tree/main/examples/server) доступен здесь.

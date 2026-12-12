@@ -18,7 +18,7 @@ use neva::prelude::*;
 #[tool(descr = "Reads a record by ID")]
 async fn get_record(id: String) -> Result<String, Error> {
     if id.is_empty() {
-        // Это становится ошибкой инструмента, видимой модели
+        // This becomes a tool error visible to the model
         return Err(Error::new(ErrorCode::InvalidParams, "id must not be empty"));
     }
     let record = load(&id)
@@ -45,19 +45,19 @@ async fn search(query: String) -> CallToolResponse {
 }
 ```
 
-## Обработчики ресурсов и запросов: ошибки становятся JSON-RPC ошибками
+## Обработчики ресурсов и запросов: ошибки становятся JSON-RPC ошибками {#resource-and-prompt-handlers-errors-become-json-rpc-errors}
 
 Для обработчиков `#[resource]` и `#[prompt]` возврат `Err(e)` распространяется как **JSON-RPC ответ с ошибкой** — сам запрос завершается с ошибкой, которая возвращается клиенту на уровне протокола, а не как читаемое содержимое.
 
 ```rust
 #[resource(uri = "file://{path}", title = "Read file")]
 async fn read_file(uri: Uri, path: String) -> Result<ResourceContents, Error> {
-    let content = tokio::fs::read_to_string(&path).await?; // JSON-RPC ошибка при сбое
+    let content = tokio::fs::read_to_string(&path).await?; // JSON-RPC error on failure
     Ok(ResourceContents::new(uri).with_text(content))
 }
 ```
 
-## JSON-RPC ошибки инфраструктурного уровня
+## JSON-RPC ошибки инфраструктурного уровня {#infrastructure-level-json-rpc-errors}
 
 Некоторые ошибки автоматически генерируются фреймворком до запуска каких-либо обработчиков:
 
@@ -75,7 +75,7 @@ async fn read_file(uri: Uri, path: String) -> Result<ResourceContents, Error> {
 | У вызывающего нет ни одной из [ролей или прав](./oauth#roles-permissions-and-scopes) элемента | `InvalidParams` (-32602) |
 | Токену вызывающего не хватает scope, которого [требует](./oauth#scopes) элемент | `InsufficientScope` (-31403) + HTTP `403` |
 
-## Тип `Error`
+## Тип `Error` {#the-error-type}
 
 [`Error`](https://docs.rs/neva/latest/neva/error/struct.Error.html) оборачивает код ошибки JSON-RPC и сообщение:
 
@@ -104,6 +104,34 @@ let err = Error::new(ErrorCode::InvalidParams, "Missing required field: name");
 | `MissingRequiredClientCapability` | -32021 | Запросу нужна возможность, которую клиент не объявил |
 | `UnsupportedProtocolVersion` | -32022 | Запрошенная версия протокола не поддерживается |
 | `InsufficientScope` | -31403 | Токен доступа выдаёт не все scope'ы, которых требует элемент. Собственный код neva: MCP такого не выделяет |
+
+### Коды, которых neva не знает {#codes-neva-does-not-name}
+
+`ErrorCode` помечен `#[non_exhaustive]`. Код, для которого у него нет варианта,
+например собственный `-32001` сервера, хранится как `ErrorCode::Other(code)`,
+поэтому ошибка, присланная узлом, всегда доходит до вызывающего с кодом,
+сообщением и `data`. Преобразование в обе стороны — через `From`; `Error::new`
+принимает и вариант, и просто число:
+
+```rust compile
+use neva::prelude::*;
+
+fn describe(err: &Error) -> String {
+    match err.code() {
+        ErrorCode::InvalidParams => "the request was wrong".into(),
+        ErrorCode::Other(code) => format!("the server's own code {code}"),
+        // `ErrorCode` is `#[non_exhaustive]`: a match on it needs this arm.
+        code => format!("code {}", i32::from(code)),
+    }
+}
+
+fn main() {
+    let err = Error::new(-32001, "the upstream service is down");
+    assert_eq!(err.code(), ErrorCode::Other(-32001));
+    assert_eq!(ErrorCode::from(-32602), ErrorCode::InvalidParams);
+    println!("{}", describe(&err));
+}
+```
 
 :::warning `ResourceNotFound` устарел
 MCP 2026-07-28 отказался от отдельного кода `-32002` — «ресурс не найден»
@@ -153,7 +181,7 @@ let err = Error::new(ErrorCode::UnsupportedProtocolVersion, "unsupported version
 с вызовом `WWW-Authenticate: Bearer error="insufficient_scope"`, называющим
 `requiredScopes`, — по нему клиент и [добирает права](./oauth#scopes).
 
-## Автоматические преобразования
+## Автоматические преобразования {#automatic-conversions}
 
 Neva реализует `From` для распространённых типов ошибок, чтобы их можно было распространять с помощью `?`:
 
@@ -162,20 +190,20 @@ use neva::prelude::*;
 
 #[tool(descr = "Parses a JSON payload")]
 async fn parse_data(raw: String) -> Result<String, Error> {
-    // serde_json::Error → Error, результат становится ошибкой инструмента
+    // serde_json::Error → Error, result becomes a tool error
     let value: serde_json::Value = serde_json::from_str(&raw)?;
     Ok(value.to_string())
 }
 
 #[resource(uri = "file://{path}", title = "Read file")]
 async fn read_file(uri: Uri, path: String) -> Result<ResourceContents, Error> {
-    // std::io::Error → Error, результат становится JSON-RPC ошибкой
+    // std::io::Error → Error, result becomes a JSON-RPC error
     let content = tokio::fs::read_to_string(&path).await?;
     Ok(ResourceContents::new(uri).with_text(content))
 }
 ```
 
-## Ошибки в промежуточных обработчиках
+## Ошибки в промежуточных обработчиках {#errors-in-middleware}
 
 Промежуточный обработчик получает `MwContext` и возвращает `Response`. Для прерывания с ошибкой сконструируйте ответ с ошибкой напрямую — возвращённый без вызова `next`, он и станет ответом вызывающей стороне:
 

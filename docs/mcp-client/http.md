@@ -10,7 +10,7 @@ In addition to `stdio`, Neva clients support connecting to MCP servers over **St
 
 `connect()` opens with a single **`server/discover`** request — there is no
 `initialize` / `initialized` handshake. `Client::discover()` is the explicit
-call; `Client::init()` remains as a back-compat alias.
+call, and `Client::init()` an alias of it.
 
 Every subsequent `POST` carries:
 
@@ -25,12 +25,12 @@ and body disagree, so if you sit behind a proxy that rewrites headers, that
 is the first place to look at a sudden `400`.
 
 `Client::server_info` is read from `_meta["io.modelcontextprotocol/serverInfo"]`,
-which every result carries — it is no longer part of the discovery result. The
-server's [instructions](./basics#server-instructions) still are, and
+which every result carries, rather than from the discovery result. The
+server's [instructions](./basics#server-instructions) are in the discovery result, and
 `Client::server_instructions` reads them from there.
 
-The standalone SSE `GET` stream is gone from the transport — neva no longer
-opens one behind `connect()`. Server-initiated notifications arrive instead on
+The transport has no standalone SSE `GET` stream, and `connect()` opens
+none. Server-initiated notifications arrive instead on
 a [`subscriptions/listen`](./subscriptions) request, whose `POST` reply is
 itself the stream; `Client::listen` is what opens it.
 
@@ -47,7 +47,7 @@ Network-level failures do **not** trigger the fallback. The switch is
 per-connection, monotonic, and decided before any other traffic — so you
 don't need a `legacy-spec` build just to reach an older server.
 
-`with_mcp_version(...)` still exists on the client, but it only selects
+`with_mcp_version(...)` on the client only selects
 **which legacy version the fallback negotiates**; it can never make
 `server/discover` reject a valid MCP 2026-07-28 server.
 

@@ -10,9 +10,9 @@ sidebar_position: 8
 
 Если вам нужно разместить MCP-эндпоинт на другом HTTP-стеке — `axum`, `hyper`, `actix-web` или произвольном адаптере, — см. раздел [Свой HTTP-стек](./custom-http). Оба варианта используют одну и ту же конфигурацию `with_http(...)`, JWT-аутентификацию и проверки ролей/прав, описанные ниже.
 
-## Транспорт не хранит состояние
+## Транспорт не хранит состояние {#the-transport-is-stateless}
 
-В [MCP 2026-07-28](../spec-2026-07-28.md#http-транспорт-без-состояния)
+В [MCP 2026-07-28](../spec-2026-07-28.md#stateless-http-transport)
 транспорт работает только по схеме «запрос — ответ»:
 
 * Нет `Mcp-Session-Id` в протоколе и нет `DELETE` сессии.
@@ -42,7 +42,7 @@ SSE-потоки `GET` с воспроизведением по `Last-Event-ID` 
 SSE-потоки](../legacy-spec#concurrent-sse-streams).
 :::
 
-## Запуск нескольких экземпляров
+## Запуск нескольких экземпляров {#running-more-than-one-instance}
 
 Поскольку транспорт не хранит состояние, multi round-trip запрос может
 попасть на любой экземпляр — поэтому, как только экземпляров больше одного,
@@ -50,14 +50,14 @@ SSE-потоки](../legacy-spec#concurrent-sse-streams).
 
 ```rust
 App::new()
-    // Без этого повторы, попавшие на другой экземпляр, не расшифруют
-    // `requestState`. neva предупреждает об этом при старте.
+    // Without this, cross-instance retries cannot decrypt `requestState`.
+    // neva warns at startup if it is missing.
     .with_request_state_secret(std::env::var("MCP_STATE_SECRET").unwrap().as_bytes())
-    // Без этого повтор из-за потерянного ответа заново выполнит обработчик
-    // и продублирует `on_commit`. Хранилище по умолчанию — на процесс.
+    // Without this, a lost-response retry re-runs the handler and
+    // double-fires `on_commit`. The default store is per-process.
     .with_request_state_store(my_redis_store)
-    // Без этого подписчик на одном экземпляре никогда не узнает об
-    // изменении, случившемся на другом.
+    // Without this, a subscriber on one instance never hears about a
+    // mutation that happened on another.
     .with_notification_bus(my_redis_bus)
     .with_options(|opt| opt.with_default_http())
     .run()
@@ -66,19 +66,19 @@ App::new()
 
 | Настройка | От чего защищает |
 |---|---|
-| [`with_request_state_secret`](../spec-2026-07-28.md#обязательный-минимум-для-развёртывания-на-нескольких-экземплярах) | Повтор MRTR на другом экземпляре не может расшифровать свой `requestState` |
+| [`with_request_state_secret`](../spec-2026-07-28.md#deployment-must-do-for-multi-instance-http) | Повтор MRTR на другом экземпляре не может расшифровать свой `requestState` |
 | `with_request_state_store` | Повтор из-за потерянного ответа заново выполняет обработчик и дублирует `on_commit` |
-| [`with_notification_bus`](./subscriptions#запуск-нескольких-экземпляров) | Поток [подписки](./subscriptions), живущий на одном экземпляре, пропускает то, что произвёл другой |
+| [`with_notification_bus`](./subscriptions#running-more-than-one-instance) | Поток [подписки](./subscriptions), живущий на одном экземпляре, пропускает то, что произвёл другой |
 
 Если один и тот же `with_request_state_secret` делят несколько сервисов,
 добавьте
-[`with_request_state_audience`](../spec-2026-07-28.md#привязка-состояния-к-сервису),
+[`with_request_state_audience`](../spec-2026-07-28.md#binding-state-to-the-service),
 чтобы состояние, выпущенное одним, не принималось остальными.
 
 Что именно защищает секрет и как его ротировать — см.
-[Обязательный минимум для развёртывания на нескольких экземплярах](../spec-2026-07-28.md#обязательный-минимум-для-развёртывания-на-нескольких-экземплярах).
+[Обязательный минимум для развёртывания на нескольких экземплярах](../spec-2026-07-28.md#deployment-must-do-for-multi-instance-http).
 
-## Базовая настройка
+## Базовая настройка {#basic-setup}
 
 Для запуска сервера на потоковом HTTP используйте [`with_http()`](https://docs.rs/neva/latest/neva/app/options/struct.McpOptions.html#method.with_http) в параметрах:
 
@@ -98,7 +98,7 @@ async fn main() {
 
 Это запустит HTTP-сервер на `127.0.0.1:3000` с конечной точкой `/mcp` по умолчанию.
 
-## Кастомная конечная точка
+## Кастомная конечная точка {#custom-endpoint}
 
 Путь конечной точки MCP можно изменить с помощью [`with_endpoint()`](https://docs.rs/neva/latest/neva/transport/struct.HttpServer.html#method.with_endpoint):
 
@@ -112,7 +112,7 @@ App::new()
     .await;
 ```
 
-## Конфигурация HTTP по умолчанию
+## Конфигурация HTTP по умолчанию {#default-http-configuration}
 
 Для быстрого старта используйте [`with_default_http()`](https://docs.rs/neva/latest/neva/app/options/struct.McpOptions.html#method.with_default_http), который привязывается к `127.0.0.1:3000` с конечной точкой по умолчанию:
 
@@ -158,7 +158,7 @@ App::new()
     .await;
 ```
 
-### Что означает запись в списке {#allowed-origin-entry}
+### Что означает запись в списке {#what-an-entry-means}
 
 | Запись | Чему соответствует `Origin` |
 |---|---|
@@ -179,7 +179,7 @@ App::new()
 ### Как отключить проверку {#turning-the-gate-off}
 
 ```rust
-// Туннель терминирует обращённое к браузеру имя и пересылает запрос сюда.
+// A tunnel terminates the browser-facing name and forwards here.
 let http = HttpServer::new("127.0.0.1:3000").allow_any_origin();
 ```
 
@@ -196,7 +196,7 @@ let http = HttpServer::new("127.0.0.1:3000").allow_any_origin();
 который его обслуживает.
 :::
 
-## TLS
+## TLS {#tls}
 
 Для включения HTTPS настройте TLS с помощью метода [`with_tls()`](https://docs.rs/neva/latest/neva/transport/struct.HttpServer.html#method.with_tls):
 
@@ -214,7 +214,7 @@ App::new()
 [`DevCertMode::Auto`](https://docs.rs/neva/latest/neva/transport/http/enum.DevCertMode.html) автоматически генерирует самоподписанный сертификат для локальной разработки.
 В продакшене используйте собственный сертификат и файл ключа.
 
-## JWT-аутентификация
+## JWT-аутентификация {#jwt-authentication}
 
 Neva поддерживает **аутентификацию по токену Bearer** через JWT для HTTP-транспорта.
 
@@ -236,7 +236,7 @@ App::new()
     .await;
 ```
 
-### Параметры конфигурации аутентификации
+### Параметры конфигурации аутентификации {#auth-configuration-options}
 
 | Метод | Описание |
 |-------|----------|
@@ -250,7 +250,11 @@ App::new()
 
 Ключ, чьё семейство не подходит к принимаемым алгоритмам — скажем, EC-ключ при
 `HS256` по умолчанию, — останавливает старт сервера, а не отклоняет потом каждый
-токен.
+токен. То же делает пустой HMAC-секрет — обычный признак переменной окружения,
+которая задана, но пуста: `set_decoding_key` с ним останавливает `App::run` с
+ошибкой. Чтобы обработать такой случай на месте вызова, соберите ключ сами:
+`DecodingKey::try_from_secret` возвращает ошибку для пустого секрета, тогда как
+`DecodingKey::from_secret` паникует.
 
 ### Голый HTTP за прокси {#plain-http-behind-a-proxy}
 
@@ -280,7 +284,7 @@ async fn main() {
                 .bind("0.0.0.0:3000")
                 .with_auth(|auth| auth
                     .set_decoding_key(secret.as_bytes())
-                    // TLS заканчивается на ingress
+                    // TLS ends at the ingress
                     .require_https(false))))
         .run()
         .await;
@@ -311,7 +315,7 @@ use neva::{prelude::*, auth::{Algorithm, DecodingKey}};
 
 #[tokio::main]
 async fn main() {
-    // публичный ключ issuer'а, поставляемый с развёртыванием
+    // the issuer's public key, shipped with the deployment
     let key = DecodingKey::from_pem_file("/etc/mcp/issuer.pem");
 
     App::new()
@@ -334,39 +338,39 @@ issuer'а. В обоих случаях ключ не следует за рот
 следит за ротациями сам. Статический ключ и режим OAuth исключают друг друга:
 сервер, у которого настроено и то и другое, не стартует.
 
-## Управление доступом на основе ролей
+## Управление доступом на основе ролей {#role-based-access-control}
 
 После настройки аутентификации можно ограничить доступ к отдельным инструментам, запросам и ресурсам с помощью атрибутов `roles`, `permissions` и `scopes`:
 
 ```rust compile
 use neva::prelude::*;
 
-/// Доступно всем
+/// Accessible to everyone
 #[tool]
 async fn public_tool(name: String) {
     tracing::info!("Running public tool for {name}");
 }
 
-/// Только для пользователей с ролью "admin"
+/// Only accessible to users with the "admin" role
 #[tool(roles = ["admin"])]
 async fn admin_tool(name: String) {
     tracing::info!("Running admin tool for {name}");
 }
 
-/// Только для пользователей с ролью "admin" и правом "read"
+/// Only accessible to users with the "admin" role and "read" permission
 #[prompt(roles = ["admin"], permissions = ["read"])]
 async fn restricted_prompt(topic: String) -> PromptMessage {
     PromptMessage::user()
         .with(format!("Restricted topic: {topic}"))
 }
 
-/// Только для пользователей с правом "read"
+/// Only accessible to users with the "read" permission
 #[resource(uri = "res://restricted/{name}", permissions = ["read"])]
 async fn restricted_resource(uri: Uri, name: String) -> (String, String) {
     (uri.to_string(), name)
 }
 
-/// Только с токеном, выдающим оба scope'а
+/// Only accessible with a token granting both scopes
 #[tool(scopes = ["notes:read", "notes:write"])]
 async fn edit_note(id: String, text: String) -> String {
     format!("note {id}: {text}")
@@ -391,7 +395,7 @@ OAuth 2.1 / OIDC, по его JWKS — следуя за ротациями кл
 [OAuth 2.1](./oauth). Проверки выше работают одинаково в обоих случаях.
 :::
 
-## Блокирующий запуск
+## Блокирующий запуск {#blocking-runner}
 
 Для сценариев, где необходима синхронная точка входа (например, встраивание в неасинхронный контекст), вместо `.run().await` можно использовать [`run_blocking()`](https://docs.rs/neva/latest/neva/app/struct.App.html#method.run_blocking):
 
@@ -403,14 +407,14 @@ fn main() {
 }
 ```
 
-## Остановка сервера
+## Остановка сервера {#stopping-the-server}
 
 Оба варианта запуска останавливаются по `SIGINT` / `SIGTERM` без всякой
 настройки. Чтобы остановить сервер из собственного кода — из теста или из
 сервиса, который сам управляет своим жизненным циклом, — см.
 [Корректная остановка](./shutdown).
 
-## Тестирование с MCP Inspector
+## Тестирование с MCP Inspector {#testing-with-mcp-inspector}
 
 Для тестирования потокового HTTP-сервера через [MCP Inspector](https://github.com/modelcontextprotocol/inspector) сначала запустите сервер:
 
@@ -420,7 +424,7 @@ cargo run
 
 Затем откройте Inspector и подключитесь к `http://127.0.0.1:3000/mcp`.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [HTTP-сервер](https://github.com/RomanEmreis/neva/tree/main/examples/http)
 * [Защищённый сервер с JWT-аутентификацией](https://github.com/RomanEmreis/neva/tree/main/examples/protected-server)

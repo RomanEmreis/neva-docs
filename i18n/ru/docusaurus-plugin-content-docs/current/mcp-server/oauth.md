@@ -17,12 +17,12 @@ sidebar_position: 19
 :::info Два способа аутентификации
 Эта страница — про OAuth. Если ваше развёртывание само выпускает JWT или держит
 у себя публичный ключ issuer'а, и нужна только проверка подписи и claims, то
-[JWT-аутентификация](./http#jwt-аутентификация) короче — ключ проверки и больше
+[JWT-аутентификация](./http#jwt-authentication) короче — ключ проверки и больше
 ничего. Проверки ролей, прав и scope'ов ниже, как и
 [`ctx.claims()`](#who-is-calling), одинаковы в обоих случаях.
 :::
 
-## Минимальный защищённый сервер
+## Минимальный защищённый сервер {#the-smallest-protected-server}
 
 Достаточно назвать issuer:
 
@@ -62,7 +62,7 @@ async fn main() {
 Issuer в режиме OAuth **обязателен**: сборка с `with_oauth` без него падает
 при старте сервера, а не принимает непроверенные токены.
 
-### Параметры проверки токенов
+### Параметры проверки токенов {#token-validation-options}
 
 | Метод | Описание |
 |---|---|
@@ -73,7 +73,7 @@ Issuer в режиме OAuth **обязателен**: сборка с `with_oau
 | `with_config()` | Выход на нижележащий [`volga::auth::OAuthConfig`](https://docs.rs/volga) для настроек без аналога на уровне neva — в том числе политики HTTP-клиента для обнаружения и загрузки ключей |
 
 Проверки `aud`, `iss` и срока действия приходят из
-[`AuthConfig`](./http#параметры-конфигурации-аутентификации) и там же
+[`AuthConfig`](./http#auth-configuration-options) и там же
 переопределяются; режим OAuth только задаёт значения по умолчанию.
 
 ### Issuer, до которого сервер не дотягивается {#an-issuer-the-server-cannot-reach}
@@ -148,7 +148,7 @@ scope'ы, которые сервер проверяет как-то иначе;
 Выведенный список строится один раз, при старте: элемент, добавленный во время
 работы сервера, в него не попадает.
 
-### За обратным прокси
+### За обратным прокси {#behind-a-reverse-proxy}
 
 Идентификатор ресурса по умолчанию — собственный URL сервера
 (`proto://addr/endpoint`), то есть адрес привязки, а не то, что набирают
@@ -177,7 +177,7 @@ scope'ы, которые сервер проверяет как-то иначе;
         .with_issuer("https://auth.example.com")))
 ```
 
-## Что видит клиент
+## Что видит клиент {#what-a-client-sees}
 
 ```
 --> POST /mcp                      (без заголовка Authorization)
@@ -215,25 +215,25 @@ JWT-аутентификации:
 ```rust compile
 use neva::prelude::*;
 
-/// Любой аутентифицированный вызывающий
+/// Any authenticated caller
 #[tool]
 async fn whoami() -> &'static str {
     "an authenticated caller"
 }
 
-/// Только админы
+/// Admins only
 #[tool(roles = ["admin"])]
 async fn admin_report(name: String) -> String {
     format!("confidential report: {name}")
 }
 
-/// Требует право "read"
+/// Requires the "read" permission
 #[resource(uri = "res://restricted/{name}", permissions = ["read"])]
 async fn restricted_resource(uri: Uri, name: String) -> (String, String) {
     (uri.to_string(), name)
 }
 
-/// Требует токен, выдающий оба scope'а
+/// Requires a token granting both scopes
 #[tool(scopes = ["mcp:tools", "mcp:admin"])]
 async fn purge_cache() -> &'static str {
     "cache purged"
@@ -250,7 +250,7 @@ async fn purge_cache() -> &'static str {
 
 Объявленные вместе, проходить должны все проверки. В форме билдера это
 `with_roles([..])`, `with_permissions([..])` и `with_scopes([..])` на `Tool`,
-`Prompt`, `ResourceTemplate` или [`UiResource`](./apps#авторизация).
+`Prompt`, `ResourceTemplate` или [`UiResource`](./apps#authorization).
 
 ### Scope'ы {#scopes}
 
@@ -295,8 +295,7 @@ async fn whoami(ctx: Context) -> Result<String, Error> {
     let Some(caller) = ctx.claims() else {
         return Err(Error::new(ErrorCode::InvalidRequest, "no authenticated caller"));
     };
-    // Subject уникален только в пределах своего issuer'а: данные пользователя
-    // храните по обоим.
+    // A subject is unique only within its issuer: key per-user data by both.
     Ok(format!(
         "{} from {}",
         caller.subject().unwrap_or("nobody"),
@@ -322,11 +321,11 @@ async fn whoami(ctx: Context) -> Result<String, Error> {
 `claims()` возвращает `&dyn Claims`. За ним стоит конкретный тип —
 [`DefaultClaims`](https://docs.rs/neva/latest/neva/auth/struct.DefaultClaims.html)
 у встроенного движка Volga, то, что декодировал
-[свой движок](./custom-http#аутентификация), у вашего, — и `downcast_ref` его
+[свой движок](./custom-http#authentication), у вашего, — и `downcast_ref` его
 возвращает, для claims, которых трейт не показывает:
 
 ```rust compile-fragment
-use neva::prelude::*; // DefaultClaims есть в prelude
+use neva::prelude::*; // DefaultClaims is in the prelude
 
 let expires = ctx
     .claims()
@@ -352,7 +351,7 @@ Keycloak и подобных это требование можно снять �
 HTTP — другой переключатель, в самой конфигурации аутентификации:
 [Голый HTTP за прокси](./http#plain-http-behind-a-proxy).
 
-## На своём HTTP-стеке
+## На своём HTTP-стеке {#on-a-custom-http-stack}
 
 Документ метаданных, его well-known-путь и вызовы `WWW-Authenticate` — `401` и
 step-up по `403` — **не зависят от движка**: они живут в ядре транспорта,
@@ -363,7 +362,7 @@ bearer/JWKS-конвейер, а свой движок приносит собс
 `OAuthError`, `canonicalize_resource_uri`, …) реэкспортированы из
 `neva::auth::oauth`.
 
-## Обучение на примерах
+## Обучение на примерах {#learn-by-example}
 
 * [`examples/oauth-server`](https://github.com/RomanEmreis/neva/tree/main/examples/oauth-server)
   — защищённый сервер-ресурс против любого issuer'а OAuth 2.1 / OIDC, с
